@@ -20,3 +20,17 @@ def pick_belt(lon_center):
             f"가장 가까운 belt로 진행 (축척 보장 없음)")
     epsg, cm = min(BELTS, key=lambda b: abs(b[1] - lon_center))
     return epsg, cm, warnings
+
+
+def project_to_local(lons, lats, epsg):
+    """위경도 배열 → belt 평면직각(m) → 로컬 원점 이동.
+
+    로컬 원점 이동은 CAD에서 다루기 쉽게 하기 위함이며 축척에 영향 없음.
+    -> (Xl, Yl, origin)  origin=(x0, y0) 절대 투영좌표(m)
+    """
+    tf = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    X, Y = tf.transform(np.asarray(lons, dtype=np.float64),
+                        np.asarray(lats, dtype=np.float64))
+    X, Y = np.asarray(X), np.asarray(Y)
+    x0, y0 = float(X.min()), float(Y.min())
+    return X - x0, Y - y0, (x0, y0)
