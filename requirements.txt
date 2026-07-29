@@ -1,0 +1,9 @@
+numpy
+scipy
+pyproj
+trimesh
+ezdxf
+rasterio
+Pillow
+matplotlib
+pytest>=7
