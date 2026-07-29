@@ -10,7 +10,7 @@ from . import mesh as mesh_mod
 from . import project as project_mod
 from . import source as source_mod
 from . import validate as validate_mod
-from .types import Options, Report
+from .types import Report
 
 
 def convert(dem_source, bbox, options):
@@ -19,6 +19,9 @@ def convert(dem_source, bbox, options):
     dem_source: GeoTIFF 경로 (CRS 무관)
     bbox: (lon_min, lat_min, lon_max, lat_max)
     options: Options
+
+    Raises:
+        BBoxOutsideDemError: BBox가 DEM 범위 밖이거나 유효 데이터가 없을 때 (스펙 §5)
     """
     os.makedirs(options.out_dir, exist_ok=True)
     report = Report()

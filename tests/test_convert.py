@@ -1,8 +1,9 @@
 import os
 
 import ezdxf
+import pytest
 import trimesh
-from terrain_engine import Options, Report, convert
+from terrain_engine import BBoxOutsideDemError, Options, Report, convert
 from tests.conftest import BBOX
 
 
@@ -46,3 +47,9 @@ def test_convert_collects_source_warnings(synthetic_dem_with_hole, tmp_path):
     report = convert(synthetic_dem_with_hole, BBOX, opt)
     assert report.passed is True
     assert any("NoData" in w for w in report.warnings)
+
+
+def test_convert_bbox_outside_dem_raises(synthetic_dem, tmp_path):
+    opt = Options(out_dir=str(tmp_path), grid=20)
+    with pytest.raises(BBoxOutsideDemError):
+        convert(synthetic_dem, (10.0, 10.0, 10.01, 10.01), opt)
