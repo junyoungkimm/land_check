@@ -1,0 +1,50 @@
+import ezdxf
+import numpy as np
+import trimesh
+from terrain_engine.export import export_contour_dxf, export_mesh_files
+from terrain_engine.mesh import build_mesh
+
+
+def _small_mesh():
+    x = np.linspace(0, 100.0, 5)
+    y = np.linspace(0, 80.0, 5)
+    Xg, Yg = np.meshgrid(x, y)
+    Zg = 10.0 + 0.2 * Xg
+    return build_mesh(Xg.ravel(), Yg.ravel(), Zg.ravel())
+
+
+def test_export_mesh_files_reload(tmp_path):
+    m = _small_mesh()
+    files = export_mesh_files(m, str(tmp_path), ("obj", "stl", "mesh_dxf"))
+    assert set(files) == {"obj", "stl", "mesh_dxf"}
+    # 재로드 무결성 (스펙 §4)
+    obj = trimesh.load(files["obj"])
+    stl = trimesh.load(files["stl"])
+    assert len(obj.faces) == len(m.faces)
+    assert len(stl.faces) == len(m.faces)
+    doc = ezdxf.readfile(files["mesh_dxf"])
+    assert doc.header["$INSUNITS"] == 6  # meters (스펙 §4)
+    faces3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
+    assert len(faces3d) == len(m.faces)
+
+
+def test_export_mesh_files_respects_formats(tmp_path):
+    files = export_mesh_files(_small_mesh(), str(tmp_path), ("obj",))
+    assert set(files) == {"obj"}
+
+
+def test_export_contour_dxf_layers_and_elevation(tmp_path):
+    contours = [
+        {"level": 60.0, "is_major": False, "points": [(0.0, 0.0), (10.0, 5.0), (20.0, 0.0)]},
+        {"level": 100.0, "is_major": True, "points": [(0.0, 10.0), (20.0, 10.0)]},
+    ]
+    path = export_contour_dxf(contours, str(tmp_path))
+    doc = ezdxf.readfile(path)
+    assert doc.header["$INSUNITS"] == 6
+    layer_names = {ly.dxf.name for ly in doc.layers}
+    assert {"CONTOUR_MINOR", "CONTOUR_MAJOR"} <= layer_names
+    polys = [e for e in doc.modelspace() if e.dxftype() == "LWPOLYLINE"]
+    assert len(polys) == 2
+    by_layer = {p.dxf.layer: p for p in polys}
+    assert by_layer["CONTOUR_MINOR"].dxf.elevation == 60.0
+    assert by_layer["CONTOUR_MAJOR"].dxf.elevation == 100.0
