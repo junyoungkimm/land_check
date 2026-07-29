@@ -24,13 +24,16 @@ def extract_contours(Xg, Yg, Zg, interval=10.0, major_every=5):
     if not levels:
         return []
     out = []
-    cs = plt.contour(Xg, Yg, Zg, levels=levels)
-    for level, segs in zip(cs.levels, cs.allsegs):
-        is_major = round(level / interval) % major_every == 0
-        for seg in segs:
-            if len(seg) < 2:
-                continue
-            out.append({"level": float(level), "is_major": is_major,
-                        "points": [(float(px), float(py)) for px, py in seg]})
-    plt.close("all")
+    fig, ax = plt.subplots()
+    try:
+        cs = ax.contour(Xg, Yg, Zg, levels=levels)
+        for level, segs in zip(cs.levels, cs.allsegs):
+            is_major = round(level / interval) % major_every == 0
+            for seg in segs:
+                if len(seg) < 2:
+                    continue
+                out.append({"level": float(level), "is_major": is_major,
+                            "points": [(float(px), float(py)) for px, py in seg]})
+    finally:
+        plt.close(fig)
     return out
