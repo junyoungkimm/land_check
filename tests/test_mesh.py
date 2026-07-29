@@ -25,5 +25,6 @@ def test_build_mesh_covers_full_extent():
     m = build_mesh(x, y, z)
     v2 = m.vertices[:, :2]
     tri = v2[m.faces]  # (n_faces, 3, 2)
-    area2 = np.abs(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])) / 2.0
+    d1, d2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    area2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2.0
     np.testing.assert_allclose(area2.sum(), 1400.0 * 1100.0, rtol=1e-9)
