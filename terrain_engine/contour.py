@@ -6,7 +6,10 @@ import math
 
 import numpy as np
 import matplotlib
-matplotlib.use("Agg")  # 서버/CI 환경에서 디스플레이 없이 동작
+# 헤드리스 기본값 — 호출자·환경(MPLBACKEND)이 백엔드를 이미 지정했으면 유지.
+# (use("Agg", force=False)는 지정된 백엔드를 그대로 덮어써서 부적합 — force는 import 실패 처리용)
+if matplotlib.rcParams._get_backend_or_none() is None:
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
