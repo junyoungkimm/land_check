@@ -26,6 +26,11 @@ def test_export_mesh_files_reload(tmp_path):
     assert doc.header["$INSUNITS"] == 6  # meters (스펙 §4)
     faces3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
     assert len(faces3d) == len(m.faces)
+    # 좌표 무결성 — 개수만이 아니라 실제 기하가 보존되는지 (스펙 §4)
+    assert np.allclose(obj.bounds, m.bounds)
+    assert np.allclose(stl.bounds, m.bounds)
+    v0 = faces3d[0].dxf.vtx0
+    assert any(np.allclose((v0.x, v0.y, v0.z), mv) for mv in m.vertices[m.faces[0]])
 
 
 def test_export_mesh_files_respects_formats(tmp_path):

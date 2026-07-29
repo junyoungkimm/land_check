@@ -37,8 +37,8 @@ def export_contour_dxf(contours, out_dir):
     """등고선을 LWPOLYLINE DXF로 저장. 주곡선/계곡선 레이어 분리. -> path"""
     p = os.path.join(out_dir, "terrain_contour.dxf")
     doc = _new_dxf()
-    doc.layers.add("CONTOUR_MINOR", color=8)  # 주곡선 (가는 선)
-    doc.layers.add("CONTOUR_MAJOR", color=1)  # 계곡선 (굵은 선)
+    doc.layers.add("CONTOUR_MINOR", color=8)  # 주곡선 — 색으로 구분(선굵기는 CAD에서 스타일링)
+    doc.layers.add("CONTOUR_MAJOR", color=1)  # 계곡선 — 색으로 구분(선굵기는 CAD에서 스타일링)
     msp = doc.modelspace()
     for c in contours:
         pl = msp.add_lwpolyline(c["points"])
