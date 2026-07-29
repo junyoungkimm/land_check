@@ -11,7 +11,7 @@ def _encode_terrarium(elev):
     b = (v % 256).astype(np.uint8)
     g = ((v // 256) % 256).astype(np.uint8)
     r = (v // 65536).astype(np.uint8)
-    img = Image.fromarray(np.stack([r, g, b], axis=-1), mode="RGB")
+    img = Image.fromarray(np.stack([r, g, b], axis=-1))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
