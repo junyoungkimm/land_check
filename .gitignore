@@ -7,6 +7,7 @@ __pycache__/
 poc/out/
 poc/out_full/
 poc/out_engine/
+poc/out_city/
 
 # git worktrees
 .worktrees/
