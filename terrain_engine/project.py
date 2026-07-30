@@ -22,16 +22,21 @@ def pick_belt(lon_center):
     return epsg, cm, warnings
 
 
+def _to_belt(lons, lats, epsg):
+    """위경도 배열 → belt 평면직각(m) 절대좌표. 지형·건물·지적 공통 투영."""
+    tf = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    X, Y = tf.transform(np.asarray(lons, dtype=np.float64),
+                        np.asarray(lats, dtype=np.float64))
+    return np.asarray(X), np.asarray(Y)
+
+
 def project_to_local(lons, lats, epsg):
     """위경도 배열 → belt 평면직각(m) → 로컬 원점 이동.
 
     로컬 원점 이동은 CAD에서 다루기 쉽게 하기 위함이며 축척에 영향 없음.
     -> (Xl, Yl, origin)  origin=(x0, y0) 절대 투영좌표(m)
     """
-    tf = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
-    X, Y = tf.transform(np.asarray(lons, dtype=np.float64),
-                        np.asarray(lats, dtype=np.float64))
-    X, Y = np.asarray(X), np.asarray(Y)
+    X, Y = _to_belt(lons, lats, epsg)
     x0, y0 = float(X.min()), float(Y.min())
     return X - x0, Y - y0, (x0, y0)
 
@@ -42,8 +47,6 @@ def project_xy(lons, lats, epsg, origin):
     지형(project_to_local)과 동일 프레임에 건물·지적을 놓기 위함.
     -> (Xl, Yl)  각각 numpy 배열
     """
-    tf = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
-    X, Y = tf.transform(np.asarray(lons, dtype=np.float64),
-                        np.asarray(lats, dtype=np.float64))
+    X, Y = _to_belt(lons, lats, epsg)
     x0, y0 = origin
-    return np.asarray(X) - x0, np.asarray(Y) - y0
+    return X - x0, Y - y0

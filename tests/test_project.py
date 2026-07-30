@@ -2,7 +2,7 @@ import pytest
 import math
 import numpy as np
 from pyproj import Geod
-from terrain_engine.project import pick_belt, project_to_local
+from terrain_engine.project import pick_belt, project_to_local, project_xy
 
 
 @pytest.mark.parametrize("lon,expected_epsg", [
@@ -58,19 +58,20 @@ def test_project_to_local_scale_within_tolerance():
     assert abs(p_ew - g_ew) / g_ew * 100 < 0.1
 
 
-from terrain_engine.project import project_xy
-
-
 def test_project_xy_shares_terrain_frame():
-    """project_xy가 지형(project_to_local)과 동일 프레임을 재현하는지."""
+    """project_xy가 지형과 동일 프레임 — 원점 세트와 다른 점을 독립 오라클로 검증."""
+    from pyproj import Transformer
     lons = np.array([126.980, 126.988, 126.996])
     lats = np.array([37.545, 37.550, 37.556])
-    # 지형처럼 project_to_local로 origin 확보
-    Xl, Yl, origin = project_to_local(lons, lats, 5186)
-    # 같은 점을 project_xy로 투영 → 지형 로컬좌표와 일치해야
-    Xx, Yy = project_xy(lons, lats, 5186, origin)
-    np.testing.assert_allclose(Xx, Xl)
-    np.testing.assert_allclose(Yy, Yl)
+    _, _, origin = project_to_local(lons, lats, 5186)   # 지형이 origin 소유
+    # 지형 격자에 없는 '건물' 점
+    b_lon, b_lat = 126.9905, 37.5527
+    Xx, Yy = project_xy([b_lon], [b_lat], 5186, origin)
+    # 독립 오라클: project_to_local 경유하지 않고 직접 투영 - origin
+    tf = Transformer.from_crs("EPSG:4326", "EPSG:5186", always_xy=True)
+    ax, ay = tf.transform(b_lon, b_lat)
+    np.testing.assert_allclose(Xx[0], ax - origin[0])
+    np.testing.assert_allclose(Yy[0], ay - origin[1])
 
 
 def test_project_xy_origin_offset():
