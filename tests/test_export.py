@@ -89,3 +89,26 @@ def test_mesh_dxf_backward_compat_no_layers(tmp_path):
     doc = ezdxf.readfile(files["mesh_dxf"])
     f3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
     assert len(f3d) == len(m.faces)
+
+
+def test_obj_scene_when_buildings(tmp_path):
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), buildings=[_bld(), _bld()])
+    txt = open(files["obj"]).read()
+    assert "o TERRAIN" in txt and "o BUILDING_0" in txt   # 오브젝트 분리
+
+
+def test_obj_plain_when_no_buildings(tmp_path):
+    """건물 없으면 plain mesh — 재로드 face 수 = 지형 (하위호환)."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",))
+    obj = trimesh.load(files["obj"])
+    assert len(obj.faces) == len(m.faces)
+
+
+def test_stl_merges_buildings(tmp_path):
+    m = _small_mesh()
+    b = _bld()
+    files = _emf(m, str(tmp_path), ("stl",), buildings=[b])
+    stl = trimesh.load(files["stl"])
+    assert len(stl.faces) == len(m.faces) + len(b["mesh"].faces)

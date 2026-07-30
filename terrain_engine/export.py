@@ -2,6 +2,7 @@
 import os
 
 import ezdxf
+import trimesh
 
 
 def _new_dxf():
@@ -54,11 +55,24 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path):
 
 
 def _export_obj(mesh, buildings, path):
-    mesh.export(path)
+    """건물 있으면 Scene(오브젝트 분리), 없으면 plain mesh(하위호환)."""
+    if not buildings:
+        mesh.export(path)
+        return
+    sc = trimesh.Scene()
+    sc.add_geometry(mesh, geom_name="TERRAIN")
+    for i, b in enumerate(buildings):
+        sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
+    sc.export(path)
 
 
 def _export_stl(mesh, buildings, path):
-    mesh.export(path)
+    """STL은 레이어·그룹 없음 → 지형+건물 병합."""
+    if not buildings:
+        mesh.export(path)
+        return
+    merged = trimesh.util.concatenate([mesh] + [b["mesh"] for b in buildings])
+    merged.export(path)
 
 
 def export_contour_dxf(contours, out_dir):
