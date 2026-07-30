@@ -66,10 +66,11 @@ def test_convert_with_layers(synthetic_dem, tmp_path):
     assert report.n_buildings == 3
     assert report.n_parcels == 2
     assert report.n_buildings_assumed == 1        # 높이 없는 건물 1개
-    # 지형 삼각형 수는 건물·지적 유무와 무관하게 불변(Delaunay 삼각분할 결과,
-    # grid*grid점에 대해 격자점 수 40*40=1600과는 다름 — 아래 backward-compat
-    # 테스트(동일 grid=40, 레이어 없음)에서도 동일 값이 나옴을 확인함).
-    assert report.n_triangles == 3118
+    # n_triangles는 지형 삼각형만 — 건물·지적이 섞이면 안 됨(레이어 없는 변환과 동일)
+    plain = convert(synthetic_dem, BBOX,
+                    Options(out_dir=str(tmp_path / "plain"), grid=40))
+    assert report.n_triangles == plain.n_triangles
+    assert report.n_triangles > 0
     assert "siteplan_dxf" in report.files
     # 건물이 지형 위에 앉았는지 (mesh_dxf BUILDING 레이어 존재)
     doc = ezdxf.readfile(report.files["mesh_dxf"])
