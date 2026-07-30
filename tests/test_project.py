@@ -56,3 +56,27 @@ def test_project_to_local_scale_within_tolerance():
     _, _, g_ew = geod.inv(lon_min, lat_min, lon_max, lat_min)
     p_ew = math.hypot(Xl[grid - 1] - Xl[0], Yl[grid - 1] - Yl[0])
     assert abs(p_ew - g_ew) / g_ew * 100 < 0.1
+
+
+from terrain_engine.project import project_xy
+
+
+def test_project_xy_shares_terrain_frame():
+    """project_xy가 지형(project_to_local)과 동일 프레임을 재현하는지."""
+    lons = np.array([126.980, 126.988, 126.996])
+    lats = np.array([37.545, 37.550, 37.556])
+    # 지형처럼 project_to_local로 origin 확보
+    Xl, Yl, origin = project_to_local(lons, lats, 5186)
+    # 같은 점을 project_xy로 투영 → 지형 로컬좌표와 일치해야
+    Xx, Yy = project_xy(lons, lats, 5186, origin)
+    np.testing.assert_allclose(Xx, Xl)
+    np.testing.assert_allclose(Yy, Yl)
+
+
+def test_project_xy_origin_offset():
+    """origin 차감이 평행이동임을 확인 (상대 거리 보존)."""
+    lons = np.array([126.980, 126.990]); lats = np.array([37.545, 37.545])
+    X0, Y0 = project_xy(lons, lats, 5186, (0.0, 0.0))
+    X1, Y1 = project_xy(lons, lats, 5186, (100.0, 200.0))
+    np.testing.assert_allclose(X0 - X1, 100.0)
+    np.testing.assert_allclose(Y0 - Y1, 200.0)
