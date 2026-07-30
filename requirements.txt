@@ -6,4 +6,6 @@ ezdxf
 rasterio
 Pillow
 matplotlib
+shapely
+mapbox_earcut
 pytest>=7

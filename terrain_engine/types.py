@@ -9,6 +9,9 @@ class Options:
     contour_interval: float = 10.0  # 주곡선 간격(m)
     major_every: int = 5            # N번째마다 계곡선 (10m*5=50m)
     formats: tuple = ("obj", "stl", "mesh_dxf", "contour_dxf")
+    floor_height: float = 3.3       # 층고(m) — height 없을 때 levels×floor_height
+    default_levels: int = 3         # height·levels 둘 다 없을 때 기본 층수
+    densify_m: float = 5.0          # 드레이프 세그먼트 분할 간격(m)
 
 
 @dataclass
@@ -22,6 +25,9 @@ class Report:
     unit_ok: bool = False
     files: dict = field(default_factory=dict)      # {"obj": path, ...}
     warnings: list = field(default_factory=list)
+    n_buildings: int = 0            # 압출 성공 건물 수
+    n_parcels: int = 0             # 지적 필지 수
+    n_buildings_assumed: int = 0   # 높이 정보 없어 기본값 쓴 건물 수
 
     @property
     def passed(self) -> bool:

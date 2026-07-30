@@ -23,3 +23,20 @@ def test_report_defaults_and_passed():
     assert r.passed is True
     r.scale_error_pct = 0.2
     assert r.passed is False
+
+
+def test_options_layer_defaults():
+    opt = Options(out_dir="/tmp/x")
+    assert opt.floor_height == 3.3
+    assert opt.default_levels == 3
+    assert opt.densify_m == 5.0
+    # 기존 formats 기본값 불변 (하위호환 — siteplan은 opt-in)
+    assert opt.formats == ("obj", "stl", "mesh_dxf", "contour_dxf")
+
+
+def test_report_layer_defaults():
+    r = Report()
+    assert r.n_buildings == 0
+    assert r.n_parcels == 0
+    assert r.n_buildings_assumed == 0
+    assert r.n_triangles == 0  # 지형 삼각형만 — 불변
