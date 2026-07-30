@@ -1,10 +1,13 @@
 """convert() 오케스트레이터 — 스펙 §1 공개 API.
 
-source → project → mesh → contour → export → validate 순서로 파이프라인 실행.
+지형(source→project→mesh→contour→export→validate) + 선택적 건물·지적 레이어.
 """
 import os
 
+from . import building as building_mod
+from . import cadastre as cadastre_mod
 from . import contour as contour_mod
+from . import drape as drape_mod
 from . import export as export_mod
 from . import mesh as mesh_mod
 from . import project as project_mod
@@ -13,12 +16,10 @@ from . import validate as validate_mod
 from .types import Report
 
 
-def convert(dem_source, bbox, options):
-    """GeoTIFF + BBox(EPSG:4326) → 3D/CAD 파일 + Report.
+def convert(dem_source, bbox, options, buildings=None, cadastre=None):
+    """GeoTIFF + BBox(EPSG:4326) + (선택)건물·지적 → 3D/CAD 파일 + Report.
 
-    dem_source: GeoTIFF 경로 (CRS 무관)
-    bbox: (lon_min, lat_min, lon_max, lat_max)
-    options: Options
+    buildings/cadastre 미지정 시 지형 전용(하위호환).
 
     Raises:
         BBoxOutsideDemError: BBox가 DEM 범위 밖이거나 유효 데이터가 없을 때 (스펙 §5)
@@ -29,31 +30,55 @@ def convert(dem_source, bbox, options):
     # 1. DEM 읽기 + 클리핑
     LO, LA, Z, warns = source_mod.load_dem(dem_source, bbox, grid=options.grid)
     report.warnings.extend(warns)
-    grid = Z.shape[0]  # MAX_GRID 클램프 반영
+    grid = Z.shape[0]
 
-    # 2. belt 자동선택 + 미터 변환
+    # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유)
     lon_center = (bbox[0] + bbox[2]) / 2.0
     epsg, _cm, warns = project_mod.pick_belt(lon_center)
     report.warnings.extend(warns)
     report.epsg = epsg
-    Xl, Yl, _origin = project_mod.project_to_local(LO.ravel(), LA.ravel(), epsg)
+    Xl, Yl, origin = project_mod.project_to_local(LO.ravel(), LA.ravel(), epsg)
 
-    # 3. 삼각분할 메쉬
+    # 3. 지형 메쉬
     mesh = mesh_mod.build_mesh(Xl, Yl, Z.ravel())
     report.n_points = len(mesh.vertices)
     report.n_triangles = len(mesh.faces)
 
-    # 4. 출력 (formats에 따라 선택적)
-    files = export_mod.export_mesh_files(mesh, options.out_dir, options.formats)
-    if "contour_dxf" in options.formats:
+    # 4. 건물·지적 레이어 (선택)
+    elev_fn = drape_mod.make_elevation_fn(bbox, Z)
+    bld_results = []
+    if buildings:
+        bld_results, bwarns = building_mod.extrude_buildings(
+            buildings, epsg, origin, elev_fn,
+            options.floor_height, options.default_levels)
+        report.warnings.extend(bwarns)
+        report.n_buildings = len(bld_results)
+        report.n_buildings_assumed = sum(1 for b in bld_results if b["assumed"])
+    parcels = []
+    if cadastre:
+        parcels, cwarns = cadastre_mod.project_parcels(
+            cadastre, epsg, origin, elev_fn, options.densify_m)
+        report.warnings.extend(cwarns)
+        report.n_parcels = len(parcels)
+
+    # 5. 출력
+    files = export_mod.export_mesh_files(
+        mesh, options.out_dir, options.formats,
+        buildings=bld_results, cadastre=parcels)
+    contours = []
+    if "contour_dxf" in options.formats or "siteplan_dxf" in options.formats:
         contours = contour_mod.extract_contours(
             Xl.reshape(grid, grid), Yl.reshape(grid, grid), Z,
             interval=options.contour_interval, major_every=options.major_every)
         report.n_contours = len(contours)
+    if "contour_dxf" in options.formats:
         files["contour_dxf"] = export_mod.export_contour_dxf(contours, options.out_dir)
+    if "siteplan_dxf" in options.formats:
+        files["siteplan_dxf"] = export_mod.export_siteplan_dxf(
+            bld_results, parcels, contours, options.out_dir)
     report.files = files
 
-    # 5. 검증
+    # 6. 검증
     report.scale_error_pct = validate_mod.scale_error_pct(bbox, Xl, Yl, grid)
     report.unit_ok = validate_mod.unit_check(Xl)
     return report

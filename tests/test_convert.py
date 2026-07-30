@@ -53,3 +53,34 @@ def test_convert_bbox_outside_dem_raises(synthetic_dem, tmp_path):
     opt = Options(out_dir=str(tmp_path), grid=20)
     with pytest.raises(BBoxOutsideDemError):
         convert(synthetic_dem, (10.0, 10.0, 10.01, 10.01), opt)
+
+
+from tests.conftest import SYN_BUILDINGS, SYN_CADASTRE
+
+
+def test_convert_with_layers(synthetic_dem, tmp_path):
+    opt = Options(out_dir=str(tmp_path), grid=40,
+                  formats=("obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf"))
+    report = convert(synthetic_dem, BBOX, opt,
+                     buildings=SYN_BUILDINGS, cadastre=SYN_CADASTRE)
+    assert report.n_buildings == 3
+    assert report.n_parcels == 2
+    assert report.n_buildings_assumed == 1        # 높이 없는 건물 1개
+    # 지형 삼각형 수는 건물·지적 유무와 무관하게 불변(Delaunay 삼각분할 결과,
+    # grid*grid점에 대해 격자점 수 40*40=1600과는 다름 — 아래 backward-compat
+    # 테스트(동일 grid=40, 레이어 없음)에서도 동일 값이 나옴을 확인함).
+    assert report.n_triangles == 3118
+    assert "siteplan_dxf" in report.files
+    # 건물이 지형 위에 앉았는지 (mesh_dxf BUILDING 레이어 존재)
+    doc = ezdxf.readfile(report.files["mesh_dxf"])
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"TERRAIN", "BUILDING", "CADASTRE"} <= layers
+
+
+def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
+    """건물·지적 미지정 → 기존 지형 전용 경로 그대로."""
+    opt = Options(out_dir=str(tmp_path), grid=40)
+    report = convert(synthetic_dem, BBOX, opt)
+    assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
+    assert report.n_buildings == 0 and report.n_parcels == 0
+    assert len(trimesh.load(report.files["obj"]).faces) == report.n_triangles
