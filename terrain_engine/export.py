@@ -88,3 +88,32 @@ def export_contour_dxf(contours, out_dir):
         pl.dxf.elevation = c["level"]  # 등고선이 놓인 높이(m)
     doc.saveas(p)
     return p
+
+
+def export_siteplan_dxf(buildings, parcels, contours, out_dir):
+    """2D 배치도: 건물 풋프린트(+홀) + 지적 경계 + 지번 TEXT + 등고선. -> path"""
+    import numpy as np  # 지역 import — 라벨 중심 계산용
+    p = os.path.join(out_dir, "terrain_siteplan.dxf")
+    doc = _new_dxf()
+    for name, color in [("BUILDING", 3), ("CADASTRE", 2), ("CADASTRE_LABEL", 4),
+                        ("CONTOUR_MINOR", 8), ("CONTOUR_MAJOR", 1)]:
+        doc.layers.add(name, color=color)
+    msp = doc.modelspace()
+    for b in buildings:
+        msp.add_lwpolyline(b["footprint_2d"], close=True).dxf.layer = "BUILDING"
+        for hole in b.get("holes_2d", []):
+            msp.add_lwpolyline(hole, close=True).dxf.layer = "BUILDING"
+    for c in parcels:
+        msp.add_lwpolyline(c["boundary_2d"], close=True).dxf.layer = "CADASTRE"
+        if c.get("jibun"):
+            pts = np.asarray(c["boundary_2d"])
+            cx, cy = float(pts[:, 0].mean()), float(pts[:, 1].mean())
+            t = msp.add_text(str(c["jibun"]), height=1.5,
+                             dxfattribs={"layer": "CADASTRE_LABEL"})
+            t.set_placement((cx, cy))
+    for c in contours:
+        layer = "CONTOUR_MAJOR" if c["is_major"] else "CONTOUR_MINOR"
+        pl = msp.add_lwpolyline(c["points"]); pl.dxf.layer = layer
+        pl.dxf.elevation = c["level"]
+    doc.saveas(p)
+    return p

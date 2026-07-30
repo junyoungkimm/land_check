@@ -112,3 +112,25 @@ def test_stl_merges_buildings(tmp_path):
     files = _emf(m, str(tmp_path), ("stl",), buildings=[b])
     stl = trimesh.load(files["stl"])
     assert len(stl.faces) == len(m.faces) + len(b["mesh"].faces)
+
+
+from terrain_engine.export import export_siteplan_dxf
+
+
+def test_siteplan_dxf(tmp_path):
+    buildings = [{"footprint_2d": [(0, 0), (4, 0), (4, 4), (0, 4)], "holes_2d": [],
+                  "assumed": False, "mesh": _bld()["mesh"]}]
+    parcels = [{"boundary_2d": [(0, 0), (10, 0), (10, 10), (0, 10)],
+                "jibun": "31-8대", "drape_3d": []}]
+    contours = [{"level": 50.0, "is_major": True,
+                 "points": [(0, 0), (10, 5), (20, 0)]}]
+    path = export_siteplan_dxf(buildings, parcels, contours, str(tmp_path))
+    doc = ezdxf.readfile(path)
+    assert doc.header["$INSUNITS"] == 6
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"BUILDING", "CADASTRE", "CADASTRE_LABEL"} <= layers
+    ms = doc.modelspace()
+    texts = [e for e in ms if e.dxftype() == "TEXT"]
+    assert len(texts) == 1 and texts[0].dxf.text == "31-8대"   # 지번 라벨(한글)
+    lw = [e for e in ms if e.dxftype() == "LWPOLYLINE"]
+    assert len(lw) >= 3   # 건물 풋프린트 + 지적 경계 + 등고선
