@@ -23,36 +23,36 @@ def extrude_buildings(buildings, epsg, origin, elev_fn, floor_height, default_le
     """-> ([{"mesh","footprint_2d","holes_2d","assumed"}], warnings)."""
     results, warnings = [], []
     for b in buildings:
-        fp = b.get("footprint") or []
-        lons = [p[0] for p in fp]; lats = [p[1] for p in fp]
-        if len(fp) < 3:
-            warnings.append("건물 외곽선 <3점 — 스킵"); continue
-        if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
-            warnings.append("건물 좌표 비정상 — 스킵"); continue
-        xs, ys = project_xy(lons, lats, epsg, origin)
-        holes_xy = []
-        for hole in (b.get("holes") or []):
-            hx, hy = project_xy([p[0] for p in hole], [p[1] for p in hole], epsg, origin)
-            holes_xy.append(list(zip(hx, hy)))
-        poly = Polygon(list(zip(xs, ys)), holes_xy)
-        if not poly.is_valid:
-            poly = poly.buffer(0)
-        if poly.is_empty or poly.area < 1.0:
-            warnings.append("건물 면적 <1㎡ 또는 무효 — 스킵"); continue
-        h, real = _height(b, floor_height, default_levels)
-        base = min(elev_fn(p[0], p[1]) for p in fp)
-        parts = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
-        for pg in parts:
-            try:
+        try:
+            fp = b.get("footprint") or []
+            lons = [p[0] for p in fp]; lats = [p[1] for p in fp]
+            if len(fp) < 3:
+                warnings.append("건물 외곽선 <3점 — 스킵"); continue
+            if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
+                warnings.append("건물 좌표 비정상 — 스킵"); continue
+            xs, ys = project_xy(lons, lats, epsg, origin)
+            holes_xy = []
+            for hole in (b.get("holes") or []):
+                hx, hy = project_xy([p[0] for p in hole], [p[1] for p in hole], epsg, origin)
+                holes_xy.append(list(zip(hx, hy)))
+            poly = Polygon(list(zip(xs, ys)), holes_xy)
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+            if poly.is_empty or poly.area < 1.0:
+                warnings.append("건물 면적 <1㎡ 또는 무효 — 스킵"); continue
+            h, real = _height(b, floor_height, default_levels)
+            base = min(elev_fn(p[0], p[1]) for p in fp)
+            parts = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
+            for pg in parts:
                 m = trimesh.creation.extrude_polygon(pg, height=h)
-            except Exception:
-                warnings.append("건물 압출 실패 — 스킵"); continue
-            m.apply_translation([0, 0, base])
-            results.append({
-                "mesh": m,
-                "footprint_2d": [(float(x), float(y)) for x, y in pg.exterior.coords],
-                "holes_2d": [[(float(x), float(y)) for x, y in r.coords]
-                             for r in pg.interiors],
-                "assumed": not real,
-            })
+                m.apply_translation([0, 0, base])
+                results.append({
+                    "mesh": m,
+                    "footprint_2d": [(float(x), float(y)) for x, y in pg.exterior.coords],
+                    "holes_2d": [[(float(x), float(y)) for x, y in r.coords]
+                                 for r in pg.interiors],
+                    "assumed": not real,
+                })
+        except Exception:
+            warnings.append("건물 처리 실패 — 스킵"); continue
     return results, warnings

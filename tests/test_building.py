@@ -36,3 +36,15 @@ def test_base_is_min_terrain_under_footprint():
     base = res[0]["mesh"].vertices[:, 2].min()
     expected = min(elev(p[0], p[1]) for p in SYN_BUILDINGS[0]["footprint"])
     assert np.isclose(base, expected)
+
+
+def test_bad_building_isolated_from_batch():
+    good = SYN_BUILDINGS[0]
+    bad = {"footprint": [(126.986, 37.549), (126.987, 37.549),
+                         (126.987, 37.550), (126.986, 37.550)],
+           "holes": [[(float("nan"), 37.5495), (126.9865, 37.5495),
+                      (126.9865, 37.5496)]]}          # NaN 좌표 홀 → 예외 유발
+    res, warns = extrude_buildings([good, bad], 5186, (0.0, 0.0),
+                                   _flat_elev(), floor_height=3.3, default_levels=3)
+    assert len(res) == 1                              # 정상 건물은 살아남음
+    assert any("실패" in w or "비정상" in w for w in warns)
