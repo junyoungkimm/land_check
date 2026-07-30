@@ -11,13 +11,19 @@ from .project import project_xy
 
 
 def _densify_drape(ring, epsg, origin, elev_fn, densify_m):
-    """경계 링 → densify 후 (x, y, z) 리스트 (z=지형고도+0.5m). 투영은 배치 2회."""
+    """경계 링 → densify 후 (x, y, z) 리스트 (z=지형고도+0.5m). 투영은 배치 2회.
+
+    닫히지 않은 링은 닫아서(마지막→첫 변 포함) 드레이프가 닫힌 루프를 이루게 한다.
+    """
+    ring = list(ring)
+    if ring[0] != ring[-1]:
+        ring = ring + [ring[0]]                          # 닫힌 링 보장
     rlons = [q[0] for q in ring]; rlats = [q[1] for q in ring]
     rx, ry = project_xy(rlons, rlats, epsg, origin)      # 원본 링 투영(세그먼트 길이용)
     dlons, dlats = [], []
     for i in range(len(ring) - 1):
         seglen = math.hypot(rx[i + 1] - rx[i], ry[i + 1] - ry[i])
-        n = max(1, int(seglen // densify_m))
+        n = max(1, math.ceil(seglen / densify_m))        # ceil: 간격 ≤ densify_m
         for t in np.linspace(0.0, 1.0, n, endpoint=False):
             dlons.append(rlons[i] + (rlons[i + 1] - rlons[i]) * t)
             dlats.append(rlats[i] + (rlats[i + 1] - rlats[i]) * t)

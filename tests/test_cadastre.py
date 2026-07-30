@@ -25,3 +25,10 @@ def test_drape_z_follows_terrain_plus_offset():
     res, _ = project_parcels(SYN_CADASTRE, 5186, (0.0, 0.0), elev, densify_m=5.0)
     zs = [p[2] for p in res[0]["drape_3d"]]
     assert all(np.isclose(z, 50.5) for z in zs)   # 지형 50 + 0.5m 오프셋
+
+
+def test_drape_forms_closed_loop():
+    res, _ = project_parcels(SYN_CADASTRE, 5186, (0.0, 0.0),
+                             lambda lon, lat: 50.0, densify_m=5.0)
+    d = res[0]["drape_3d"]
+    assert np.allclose(d[0][:2], d[-1][:2])   # xy 시작 == 끝 (닫힌 루프)
