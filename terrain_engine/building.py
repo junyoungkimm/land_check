@@ -1,0 +1,58 @@
+"""건물 외곽선+높이 → 지형에 앉힌 3D 메쉬 + 2D 풋프린트. 스펙 §2 building 단위.
+
+기저=외곽선 꼭짓점 아래 지형 최저점(planted). 높이=height>levels×floor>default.
+무효 외곽선은 buffer(0) 복구 후 MultiPolygon이면 .geoms 순회.
+"""
+import numpy as np
+import trimesh
+from shapely.geometry import Polygon
+
+from .project import project_xy
+
+
+def _height(b, floor_height, default_levels):
+    """-> (높이 m, 실측여부)."""
+    if b.get("height") is not None:
+        return float(b["height"]), True
+    if b.get("levels") is not None:
+        return float(b["levels"]) * floor_height, True
+    return default_levels * floor_height, False
+
+
+def extrude_buildings(buildings, epsg, origin, elev_fn, floor_height, default_levels):
+    """-> ([{"mesh","footprint_2d","holes_2d","assumed"}], warnings)."""
+    results, warnings = [], []
+    for b in buildings:
+        fp = b.get("footprint") or []
+        lons = [p[0] for p in fp]; lats = [p[1] for p in fp]
+        if len(fp) < 3:
+            warnings.append("건물 외곽선 <3점 — 스킵"); continue
+        if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
+            warnings.append("건물 좌표 비정상 — 스킵"); continue
+        xs, ys = project_xy(lons, lats, epsg, origin)
+        holes_xy = []
+        for hole in (b.get("holes") or []):
+            hx, hy = project_xy([p[0] for p in hole], [p[1] for p in hole], epsg, origin)
+            holes_xy.append(list(zip(hx, hy)))
+        poly = Polygon(list(zip(xs, ys)), holes_xy)
+        if not poly.is_valid:
+            poly = poly.buffer(0)
+        if poly.is_empty or poly.area < 1.0:
+            warnings.append("건물 면적 <1㎡ 또는 무효 — 스킵"); continue
+        h, real = _height(b, floor_height, default_levels)
+        base = min(elev_fn(p[0], p[1]) for p in fp)
+        parts = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]
+        for pg in parts:
+            try:
+                m = trimesh.creation.extrude_polygon(pg, height=h)
+            except Exception:
+                warnings.append("건물 압출 실패 — 스킵"); continue
+            m.apply_translation([0, 0, base])
+            results.append({
+                "mesh": m,
+                "footprint_2d": [(float(x), float(y)) for x, y in pg.exterior.coords],
+                "holes_2d": [[(float(x), float(y)) for x, y in r.coords]
+                             for r in pg.interiors],
+                "assumed": not real,
+            })
+    return results, warnings
