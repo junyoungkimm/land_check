@@ -10,27 +10,55 @@ def _new_dxf():
     return doc
 
 
-def export_mesh_files(mesh, out_dir, formats):
-    """메쉬를 formats에 명시된 3D 포맷으로 저장. -> {"obj": path, ...}"""
+def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None):
+    """지형(+선택 건물/지적)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}"""
+    buildings = buildings or []
+    cadastre = cadastre or []
     files = {}
     if "obj" in formats:
         p = os.path.join(out_dir, "terrain.obj")
-        mesh.export(p)
+        _export_obj(mesh, buildings, p)
         files["obj"] = p
     if "stl" in formats:
         p = os.path.join(out_dir, "terrain.stl")
-        mesh.export(p)
+        _export_stl(mesh, buildings, p)
         files["stl"] = p
     if "mesh_dxf" in formats:
         p = os.path.join(out_dir, "terrain_mesh.dxf")
-        doc = _new_dxf()
-        msp = doc.modelspace()
-        for f in mesh.faces:
-            pts = [tuple(mesh.vertices[i]) for i in f]
-            msp.add_3dface([pts[0], pts[1], pts[2], pts[2]])  # 삼각형: 4번째=3번째
-        doc.saveas(p)
+        _export_mesh_dxf(mesh, buildings, cadastre, p)
         files["mesh_dxf"] = p
     return files
+
+
+def _faces_to_3dface(msp, mesh, layer):
+    for f in mesh.faces:
+        pts = [tuple(mesh.vertices[i]) for i in f]
+        e = msp.add_3dface([pts[0], pts[1], pts[2], pts[2]])
+        e.dxf.layer = layer
+
+
+def _export_mesh_dxf(mesh, buildings, cadastre, path):
+    doc = _new_dxf()
+    for name, color in [("TERRAIN", 8), ("BUILDING", 3),
+                        ("BUILDING_ASSUMED", 1), ("CADASTRE", 2)]:
+        doc.layers.add(name, color=color)
+    msp = doc.modelspace()
+    _faces_to_3dface(msp, mesh, "TERRAIN")
+    for b in buildings:
+        _faces_to_3dface(msp, b["mesh"],
+                         "BUILDING_ASSUMED" if b.get("assumed") else "BUILDING")
+    for c in cadastre:
+        pl = msp.add_polyline3d(c["drape_3d"])   # varying z → 3D 폴리라인
+        pl.dxf.layer = "CADASTRE"
+    doc.saveas(path)
+
+
+def _export_obj(mesh, buildings, path):
+    mesh.export(path)
+
+
+def _export_stl(mesh, buildings, path):
+    mesh.export(path)
 
 
 def export_contour_dxf(contours, out_dir):

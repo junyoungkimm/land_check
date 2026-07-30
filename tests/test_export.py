@@ -53,3 +53,39 @@ def test_export_contour_dxf_layers_and_elevation(tmp_path):
     by_layer = {p.dxf.layer: p for p in polys}
     assert by_layer["CONTOUR_MINOR"].dxf.elevation == 60.0
     assert by_layer["CONTOUR_MAJOR"].dxf.elevation == 100.0
+
+
+import trimesh as _tm
+from terrain_engine.export import export_mesh_files as _emf
+
+
+def _bld(z0=0.0, h=6.0, assumed=False):
+    m = _tm.creation.box(extents=[4, 4, h]); m.apply_translation([2, 2, z0 + h / 2])
+    return {"mesh": m, "footprint_2d": [(0, 0), (4, 0), (4, 4), (0, 4)],
+            "holes_2d": [], "assumed": assumed}
+
+
+def test_mesh_dxf_layers_buildings_cadastre(tmp_path):
+    m = _small_mesh()
+    buildings = [_bld(assumed=False), _bld(assumed=True)]
+    cadastre = [{"drape_3d": [(0, 0, 10.0), (5, 0, 12.0), (10, 0, 11.0)],
+                 "boundary_2d": [(0, 0), (5, 0), (10, 0)], "jibun": "1대"}]
+    files = _emf(m, str(tmp_path), ("mesh_dxf",), buildings=buildings, cadastre=cadastre)
+    doc = ezdxf.readfile(files["mesh_dxf"])
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"TERRAIN", "BUILDING", "BUILDING_ASSUMED", "CADASTRE"} <= layers
+    ms = doc.modelspace()
+    f3d = [e for e in ms if e.dxftype() == "3DFACE"]
+    assert len(f3d) == len(m.faces) + len(buildings[0]["mesh"].faces) * 2
+    p3d = [e for e in ms if e.dxftype() == "POLYLINE"]
+    # 지적 3D폴리라인은 varying z 보존
+    assert any(len({round(v.dxf.location.z, 1) for v in p.vertices}) > 1 for p in p3d)
+
+
+def test_mesh_dxf_backward_compat_no_layers(tmp_path):
+    """건물·지적 없으면 기존과 동일 — TERRAIN 3DFACE만."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("mesh_dxf",))
+    doc = ezdxf.readfile(files["mesh_dxf"])
+    f3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
+    assert len(f3d) == len(m.faces)
