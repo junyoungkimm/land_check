@@ -48,3 +48,31 @@ def test_bad_building_isolated_from_batch():
                                    _flat_elev(), floor_height=3.3, default_levels=3)
     assert len(res) == 1                              # 정상 건물은 살아남음
     assert any("실패" in w or "비정상" in w for w in warns)
+
+
+def test_invalid_footprint_skipped():
+    bad = [{"footprint": [(126.986, 37.549), (126.987, 37.550),
+                          (126.987, 37.549), (126.986, 37.550)]}]  # bowtie
+    res, warns = extrude_buildings(bad, 5186, (0.0, 0.0),
+                                   _flat_elev(), 3.3, 3)
+    # buffer(0) 복구 후 유효하면 통과, 아니면 스킵 — 크래시 없이 처리
+    assert isinstance(res, list) and isinstance(warns, list)
+
+
+def test_too_few_points_skipped():
+    res, warns = extrude_buildings([{"footprint": [(126.986, 37.549), (126.987, 37.549)]}],
+                                   5186, (0.0, 0.0), _flat_elev(), 3.3, 3)
+    assert res == [] and any("3점" in w for w in warns)
+
+
+def test_courtyard_hole_preserved():
+    # 30m 외곽 + 10m 중정 → 부피 = (외곽-중정)×높이
+    shell = [(126.986, 37.549), (126.9863, 37.549),
+             (126.9863, 37.5492), (126.986, 37.5492)]
+    hole = [(126.9861, 37.5491), (126.9862, 37.5491),
+            (126.9862, 37.54915), (126.9861, 37.54915)]
+    res, _ = extrude_buildings([{"footprint": shell, "holes": [hole], "height": 5.0}],
+                               5186, (0.0, 0.0), _flat_elev(), 3.3, 3)
+    assert len(res) == 1
+    assert len(res[0]["holes_2d"]) == 1        # 중정 보존
+    assert res[0]["mesh"].is_watertight
