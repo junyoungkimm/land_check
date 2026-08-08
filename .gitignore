@@ -4,10 +4,7 @@ __pycache__/
 *.pyc
 
 # 생성된 검증 산출물 (스크립트로 재생성 가능)
-poc/out/
-poc/out_full/
-poc/out_engine/
-poc/out_city/
+poc/out*/
 
 # git worktrees
 .worktrees/
