@@ -1,0 +1,69 @@
+"""지형 삼각형의 피복(land cover) 분류. 스펙 §2 landcover 단위.
+
+피복은 새 지오메트리를 만들지 않는다 — 기존 지형 면의 분류일 뿐이다.
+클래스·색·우선순위는 v1 고정 상수(스펙 §1). 폴리곤 단위 격리(스킵+경고).
+"""
+import numpy as np
+import shapely
+from shapely.geometry import Polygon
+from shapely.strtree import STRtree
+
+from .project import project_xy
+
+# v1 고정 클래스 (스펙 §1) — priority 낮을수록 겹침에서 이김. ground는 미분류 기본값.
+CLASSES = {
+    "road":    {"color": "#4a4a4a", "priority": 0},
+    "parking": {"color": "#8a8a8a", "priority": 1},
+    "water":   {"color": "#42a5f5", "priority": 2},
+    "green":   {"color": "#66bb6a", "priority": 3},
+    "forest":  {"color": "#2e7d32", "priority": 4},
+    "ground":  {"color": "#d7cbb5", "priority": 99},
+}
+
+
+def classify_faces(landcover, mesh, epsg, origin):
+    """표준 landcover 입력 → 삼각형별 클래스. -> (face_classes, n_polys, warnings)
+
+    face_classes: len(mesh.faces) 길이 object 배열("road"/…/"ground").
+    n_polys: 수용된(스킵되지 않은) 폴리곤 수.
+    """
+    warnings = []
+    polys, prios, classes = [], [], []
+    for item in landcover:
+        cls = item.get("class")
+        if cls not in CLASSES or cls == "ground":
+            warnings.append(f"미지 피복 클래스 '{cls}' — 항목 무시")
+            continue
+        for ring in item.get("rings") or []:
+            if len(ring) < 3:
+                warnings.append(f"피복({cls}) 링 <3점 — 스킵")
+                continue
+            # 투영 전 위경도 공간에서 면적 체크 (일직선 등 무효 폴리곤 조기 감지)
+            llpoly = Polygon(ring)
+            if llpoly.area == 0:
+                warnings.append(f"피복({cls}) 무효 폴리곤 — 스킵")
+                continue
+            xs, ys = project_xy([p[0] for p in ring], [p[1] for p in ring],
+                                epsg, origin)
+            poly = Polygon(zip(xs, ys))
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+            if poly.is_empty:
+                warnings.append(f"피복({cls}) 무효 폴리곤 — 스킵")
+                continue
+            polys.append(poly)
+            prios.append(CLASSES[cls]["priority"])
+            classes.append(cls)
+    face_classes = np.full(len(mesh.faces), "ground", dtype=object)
+    if polys:
+        # 부동소수점 경계 오류 대비 미세 버퍼(0.1m) 적용
+        buffered = [p.buffer(0.1) for p in polys]
+        tree = STRtree(buffered)
+        cents = shapely.points(mesh.triangles_center[:, :2])
+        f_idx, p_idx = tree.query(cents, predicate="within")  # 벌크 질의(스펙 §2)
+        best = np.full(len(cents), 999, dtype=int)
+        for fi, pj in zip(f_idx, p_idx):
+            if prios[pj] < best[fi]:
+                best[fi] = prios[pj]
+                face_classes[fi] = classes[pj]
+    return face_classes, len(polys), warnings

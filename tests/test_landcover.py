@@ -1,0 +1,96 @@
+"""landcover.classify_faces / split_by_class — 합성 폴리곤, 네트워크 무관."""
+import numpy as np
+import pytest
+from terrain_engine.landcover import CLASSES, classify_faces
+from terrain_engine.mesh import build_mesh
+from terrain_engine.project import pick_belt, project_to_local
+
+# conftest BBOX와 동일 지역 (남산). 서/동 절반 분할 경계 = 126.988
+BBOX = (126.9800, 37.5450, 126.9960, 37.5560)
+WEST = [(126.9800, 37.5450), (126.9880, 37.5450),
+        (126.9880, 37.5560), (126.9800, 37.5560)]
+EAST = [(126.9880, 37.5450), (126.9960, 37.5450),
+        (126.9960, 37.5560), (126.9880, 37.5560)]
+
+
+def _mesh_and_frame(g=20):
+    lons = np.linspace(BBOX[0], BBOX[2], g)
+    lats = np.linspace(BBOX[1], BBOX[3], g)
+    LO, LA = np.meshgrid(lons, lats)
+    epsg, _, _ = pick_belt((BBOX[0] + BBOX[2]) / 2)
+    Xl, Yl, origin = project_to_local(LO.ravel(), LA.ravel(), epsg)
+    return build_mesh(Xl, Yl, np.zeros(g * g)), epsg, origin
+
+
+def test_classify_faces_basic_and_ground():
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, n_polys, warns = classify_faces(
+        [{"class": "road", "rings": [WEST]}], mesh, epsg, origin)
+    assert len(fc) == len(mesh.faces)
+    assert n_polys == 1 and warns == []
+    n_road = int((fc == "road").sum())
+    n_ground = int((fc == "ground").sum())
+    assert n_road > 0 and n_ground > 0            # 서쪽=road, 동쪽=ground
+    assert n_road + n_ground == len(mesh.faces)   # 다른 클래스 없음
+
+
+def test_classify_faces_priority_overlap():
+    """road와 green이 같은 영역에 겹치면 우선순위 낮은 road가 이긴다."""
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, n_polys, _ = classify_faces(
+        [{"class": "green", "rings": [WEST]},
+         {"class": "road", "rings": [WEST]}], mesh, epsg, origin)
+    assert n_polys == 2
+    assert int((fc == "road").sum()) > 0
+    assert int((fc == "green").sum()) == 0        # 전부 road에 밀림
+
+
+def test_classify_faces_unknown_class_warns():
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, n_polys, warns = classify_faces(
+        [{"class": "lava", "rings": [WEST]}], mesh, epsg, origin)
+    assert n_polys == 0
+    assert any("lava" in w for w in warns)
+    assert set(fc) == {"ground"}                  # 전부 미분류
+
+
+def test_classify_faces_invalid_polygon_isolated():
+    """일직선(면적 0) 링은 스킵+경고 — 나머지 폴리곤은 정상 분류."""
+    mesh, epsg, origin = _mesh_and_frame()
+    collinear = [(126.9800, 37.5450), (126.9850, 37.5450), (126.9900, 37.5450)]
+    fc, n_polys, warns = classify_faces(
+        [{"class": "water", "rings": [collinear, EAST]}], mesh, epsg, origin)
+    assert n_polys == 1                           # 무효 1개만 스킵
+    assert len(warns) == 1
+    assert int((fc == "water").sum()) > 0
+
+
+def test_classify_faces_short_ring_and_duplicate_class():
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, n_polys, warns = classify_faces(
+        [{"class": "road", "rings": [[(126.98, 37.55)]]},   # <3점 → 스킵
+         {"class": "road", "rings": [WEST]},
+         {"class": "road", "rings": [EAST]}], mesh, epsg, origin)
+    assert n_polys == 2                           # 중복 클래스 항목 병합
+    assert len(warns) == 1
+    assert set(fc) == {"road"}                    # 동+서 = 전체
+
+
+def test_classify_faces_all_outside_bbox():
+    """전 폴리곤이 지형 밖 → 에러 아님, 전부 ground (스펙 §4)."""
+    mesh, epsg, origin = _mesh_and_frame()
+    far = [(127.5, 36.5), (127.51, 36.5), (127.51, 36.51), (127.5, 36.51)]
+    fc, n_polys, warns = classify_faces(
+        [{"class": "road", "rings": [far]}], mesh, epsg, origin)
+    assert n_polys == 1 and warns == []           # 폴리곤 자체는 유효·수용
+    assert set(fc) == {"ground"}
+
+
+def test_classes_constant_contract():
+    """스펙 §1 클래스·우선순위 계약."""
+    order = ["road", "parking", "water", "green", "forest"]
+    prios = [CLASSES[c]["priority"] for c in order]
+    assert prios == sorted(prios)                 # 표 순서 = 우선순위 순
+    assert CLASSES["ground"]["priority"] > max(prios)
+    for c in CLASSES.values():
+        assert c["color"].startswith("#") and len(c["color"]) == 7
