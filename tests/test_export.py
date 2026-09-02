@@ -247,7 +247,22 @@ def test_fbx_missing_blender_clear_error(tmp_path, monkeypatch):
         vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
         faces=[[0, 1, 2], [0, 2, 3]], process=False)
     monkeypatch.setattr("terrain_engine.export._find_blender", lambda: None)
-    with pytest.raises(RuntimeError, match="Blender"):
+    with pytest.raises(RuntimeError, match="Blender 필요"):
+        export_mesh_files(mesh, str(tmp_path), ("fbx",))
+
+
+def test_fbx_timeout_converted_to_runtime_error(tmp_path, monkeypatch):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    monkeypatch.setattr("terrain_engine.export._find_blender",
+                        lambda: "/fake/blender")
+
+    def fake_run(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=600)
+
+    monkeypatch.setattr("terrain_engine.export.subprocess.run", fake_run)
+    with pytest.raises(RuntimeError, match="타임아웃"):
         export_mesh_files(mesh, str(tmp_path), ("fbx",))
 
 
