@@ -11,14 +11,31 @@ def _new_dxf():
     return doc
 
 
-def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None):
-    """지형(+선택 건물/지적)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}"""
+BUILDING_COLOR = "#f2ede1"   # 채색 모드 건물 웜화이트 (스펙 §1)
+
+
+def _hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _material(name, hex_color):
+    return trimesh.visual.TextureVisuals(
+        material=trimesh.visual.material.SimpleMaterial(
+            name=name, diffuse=_hex_rgb(hex_color) + (255,)))
+
+
+def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
+                      face_classes=None):
+    """지형(+선택 건물/지적/피복)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}
+
+    face_classes(피복 분류)가 있으면 obj·mesh_dxf가 채색 모드로 출력(스펙 §1).
+    """
     buildings = buildings or []
     cadastre = cadastre or []
     files = {}
     if "obj" in formats:
         p = os.path.join(out_dir, "terrain.obj")
-        _export_obj(mesh, buildings, p)
+        _export_obj(mesh, buildings, p, face_classes)
         files["obj"] = p
     if "stl" in formats:
         p = os.path.join(out_dir, "terrain.stl")
@@ -54,15 +71,28 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path):
     doc.saveas(path)
 
 
-def _export_obj(mesh, buildings, path):
-    """건물 있으면 Scene(오브젝트 분리), 없으면 plain mesh(하위호환)."""
-    if not buildings:
-        mesh.export(path)
+def _export_obj(mesh, buildings, path, face_classes=None):
+    """채색 모드(face_classes)면 항상 Scene+MTL. 아니면 기존 경로(하위호환)."""
+    if face_classes is None:
+        if not buildings:
+            mesh.export(path)
+            return
+        sc = trimesh.Scene()
+        sc.add_geometry(mesh, geom_name="TERRAIN")
+        for i, b in enumerate(buildings):
+            sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
+        sc.export(path)
         return
+    from .landcover import CLASSES, split_by_class
     sc = trimesh.Scene()
-    sc.add_geometry(mesh, geom_name="TERRAIN")
-    for i, b in enumerate(buildings):
-        sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
+    for cls, sub in split_by_class(mesh, face_classes).items():
+        name = f"TERRAIN_{cls.upper()}"
+        sub.visual = _material(name, CLASSES[cls]["color"])
+        sc.add_geometry(sub, geom_name=name)
+    if buildings:
+        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
+        bmesh.visual = _material("BUILDING", BUILDING_COLOR)
+        sc.add_geometry(bmesh, geom_name="BUILDING")
     sc.export(path)
 
 

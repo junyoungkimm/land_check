@@ -134,3 +134,50 @@ def test_siteplan_dxf(tmp_path):
     assert len(texts) == 1 and texts[0].dxf.text == "31-8대"   # 지번 라벨(한글)
     lw = [e for e in ms if e.dxftype() == "LWPOLYLINE"]
     assert len(lw) >= 3   # 건물 풋프린트 + 지적 경계 + 등고선
+
+
+import os as _os
+
+
+def _fc(m, cls="road", n=None):
+    """앞 n개 face를 cls, 나머지 ground인 face_classes 배열."""
+    n = len(m.faces) // 2 if n is None else n
+    return np.array([cls] * n + ["ground"] * (len(m.faces) - n), dtype=object)
+
+
+def test_obj_colored_scene_with_materials(tmp_path):
+    """채색 모드: 클래스별 지오메트리+재질명, 지형 면 수 보존, MTL 생성."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), buildings=[_bld()],
+                 face_classes=_fc(m))
+    sc = trimesh.load(files["obj"])
+    assert isinstance(sc, trimesh.Scene)
+    names = set(sc.geometry)
+    assert any(n.startswith("TERRAIN_ROAD") for n in names)
+    assert any(n.startswith("TERRAIN_GROUND") for n in names)
+    assert any(n.startswith("BUILDING") for n in names)
+    terrain_faces = sum(len(g.faces) for n, g in sc.geometry.items()
+                        if n.startswith("TERRAIN"))
+    assert terrain_faces == len(m.faces)
+    # MTL 재질명 계약 (스펙 §1)
+    mtls = [f for f in _os.listdir(tmp_path) if f.endswith(".mtl")]
+    assert mtls
+    mtl_txt = "".join(open(_os.path.join(tmp_path, f)).read() for f in mtls)
+    assert "TERRAIN_ROAD" in mtl_txt and "BUILDING" in mtl_txt
+
+
+def test_obj_colored_scene_without_buildings(tmp_path):
+    """채색 모드는 건물이 없어도 Scene+MTL (스펙 §1 하위호환 경계)."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), face_classes=_fc(m))
+    sc = trimesh.load(files["obj"])
+    assert isinstance(sc, trimesh.Scene)
+    assert sum(len(g.faces) for g in sc.geometry.values()) == len(m.faces)
+
+
+def test_obj_plain_still_plain_without_face_classes(tmp_path):
+    """face_classes 없으면 기존 경로 그대로(plain, MTL 없음)."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",))
+    assert "mtllib" not in open(files["obj"]).read()
+    assert len(trimesh.load(files["obj"]).faces) == len(m.faces)

@@ -43,7 +43,6 @@ def test_report_layer_defaults():
 
 
 def test_report_landcover_fields_default():
-    from terrain_engine import Report
     r = Report()
     assert r.n_landcover_polys == 0
     assert r.landcover_coverage == 0.0
