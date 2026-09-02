@@ -157,7 +157,10 @@ def _export_fbx(obj_path, fbx_path):
             "또는 BLENDER_PATH 설정")
     cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1",
            "-P", _BLENDER_FBX_SCRIPT, "--", obj_path, fbx_path]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError("Blender fbx 변환 타임아웃(600초 초과)") from e
     if r.returncode != 0:
         raise RuntimeError(
             f"Blender fbx 변환 실패(코드 {r.returncode}): {r.stderr[-2000:]}")

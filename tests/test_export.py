@@ -231,3 +231,34 @@ def test_fbx_roundtrip_names_scale_cleanup(tmp_path):
     assert road and ground
     assert abs(max(objs[road[0]]) - 10.0) < 0.1   # 10m 보존(스케일 회귀 차단)
     assert data["n_materials"] >= 2               # road·ground 재질(스펙 §5)
+
+
+def test_fbx_not_requested_no_file(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj",))
+    assert "fbx" not in files
+    assert not os.path.exists(os.path.join(str(tmp_path), "terrain.fbx"))
+
+
+def test_fbx_missing_blender_clear_error(tmp_path, monkeypatch):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    monkeypatch.setattr("terrain_engine.export._find_blender", lambda: None)
+    with pytest.raises(RuntimeError, match="Blender"):
+        export_mesh_files(mesh, str(tmp_path), ("fbx",))
+
+
+@pytest.mark.skipif(_blender() is None,
+                    reason="Blender 미설치 — fbx 왕복 검증 스킵")
+def test_fbx_with_obj_keeps_obj(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj", "fbx"),
+                              face_classes=["road", "ground"])
+    assert os.path.exists(files["obj"])           # 실물 obj 유지
+    assert os.path.exists(os.path.join(str(tmp_path), "material.mtl"))
+    assert os.path.getsize(files["fbx"]) > 0
