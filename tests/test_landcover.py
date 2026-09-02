@@ -1,4 +1,4 @@
-"""landcover.classify_faces — 합성 폴리곤, 네트워크 무관."""
+"""landcover.classify_faces / split_by_class — 합성 폴리곤, 네트워크 무관."""
 import numpy as np
 import pytest
 from terrain_engine.landcover import CLASSES, classify_faces
@@ -127,3 +127,16 @@ def test_classes_constant_contract():
     assert CLASSES["ground"]["priority"] > max(prios)
     for c in CLASSES.values():
         assert c["color"].startswith("#") and len(c["color"]) == 7
+
+
+def test_split_by_class_preserves_faces():
+    """분리된 서브메쉬 면 수 합 = 전체 면 수(보존 불변식), 빈 클래스 생략."""
+    from terrain_engine.landcover import split_by_class
+
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, _, _ = classify_faces(
+        [{"class": "road", "rings": [WEST]}], mesh, epsg, origin)
+    subs = split_by_class(mesh, fc)
+    assert set(subs) == {"road", "ground"}        # parking 등 빈 클래스는 키 없음
+    assert sum(len(s.faces) for s in subs.values()) == len(mesh.faces)
+    assert len(subs["road"].faces) == int((fc == "road").sum())

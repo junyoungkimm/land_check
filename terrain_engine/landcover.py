@@ -82,3 +82,14 @@ def classify_faces(landcover, mesh, epsg, origin):
                 best[fi] = prios[pj]
                 face_classes[fi] = classes[pj]
     return face_classes, len(polys), warnings
+
+
+def split_by_class(mesh, face_classes):
+    """클래스별 서브메쉬 분리(빈 클래스 생략). obj·mesh_dxf export 공유 헬퍼."""
+    fc = np.asarray(face_classes, dtype=object)
+    out = {}
+    for cls in CLASSES:
+        idx = np.where(fc == cls)[0]
+        if len(idx):
+            out[cls] = mesh.submesh([idx], append=True)
+    return out
