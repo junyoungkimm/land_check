@@ -1,6 +1,6 @@
 """convert() 오케스트레이터 — 스펙 §1 공개 API.
 
-지형(source→project→mesh→contour→export→validate) + 선택적 건물·지적 레이어.
+지형(source→project→mesh→contour→export→validate) + 선택적 건물·지적·피복 레이어.
 """
 import os
 

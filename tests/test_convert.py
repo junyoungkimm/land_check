@@ -55,7 +55,7 @@ def test_convert_bbox_outside_dem_raises(synthetic_dem, tmp_path):
         convert(synthetic_dem, (10.0, 10.0, 10.01, 10.01), opt)
 
 
-from tests.conftest import SYN_BUILDINGS, SYN_CADASTRE
+from tests.conftest import SYN_BUILDINGS, SYN_CADASTRE, SYN_LANDCOVER
 
 
 def test_convert_with_layers(synthetic_dem, tmp_path):
@@ -85,9 +85,6 @@ def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
     assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
     assert report.n_buildings == 0 and report.n_parcels == 0
     assert len(trimesh.load(report.files["obj"]).faces) == report.n_triangles
-
-
-from tests.conftest import SYN_LANDCOVER
 
 
 def test_convert_with_landcover(synthetic_dem, tmp_path):

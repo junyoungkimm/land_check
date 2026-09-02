@@ -70,3 +70,48 @@ def test_parse_vworld_features():
     assert len(parcels) == 2                   # MultiPolygon 파트 포함
     assert parcels[0]["jibun"] == "31-8대"
     assert parcels[0]["boundary"][0] == (126.98, 37.55)
+
+
+from terrain_engine.sources.vworld_landcover import (
+    derive_landcover_from_cadastre, parse_vworld_landcover)
+
+
+def test_parse_vworld_landcover():
+    feats = [
+        {"geometry": {"type": "Polygon",
+                      "coordinates": [[[126.98, 37.55], [126.981, 37.55],
+                                       [126.981, 37.551], [126.98, 37.55]]]}},
+        {"geometry": {"type": "MultiPolygon",
+                      "coordinates": [[[[126.99, 37.56], [126.991, 37.56],
+                                        [126.991, 37.561], [126.99, 37.56]]],
+                                      [[[126.97, 37.54], [126.971, 37.54],
+                                        [126.971, 37.541], [126.97, 37.54]]]]}},
+        {"geometry": {"type": "Point", "coordinates": [126.98, 37.55]}},  # 제외
+    ]
+    lc = parse_vworld_landcover(feats, "road")
+    assert len(lc) == 1 and lc[0]["class"] == "road"
+    assert len(lc[0]["rings"]) == 3               # Polygon 1 + MultiPolygon 파트 2
+    assert lc[0]["rings"][0][0] == (126.98, 37.55)
+    assert parse_vworld_landcover([], "road") == []   # 빈 결과는 빈 리스트
+
+
+def test_derive_landcover_from_cadastre():
+    """표준 cadastre 리스트([{"boundary","jibun"}]) 재활용 — 지목 파생(스펙 §2)."""
+    cad = [
+        {"boundary": [(126.98, 37.55), (126.981, 37.55), (126.981, 37.551)],
+         "jibun": "산5-1임"},
+        {"boundary": [(126.99, 37.56), (126.991, 37.56), (126.991, 37.561)],
+         "jibun": "10-2천"},
+        {"boundary": [(126.96, 37.53), (126.961, 37.53), (126.961, 37.531)],
+         "jibun": "7구"},
+        {"boundary": [(126.97, 37.54), (126.971, 37.54), (126.971, 37.541)],
+         "jibun": "31-8대"},                       # 대지 → 파생 없음
+        {"boundary": [(126.95, 37.52), (126.951, 37.52), (126.951, 37.521)],
+         "jibun": None},                           # 지번 없음 → 파생 없음
+    ]
+    lc = derive_landcover_from_cadastre(cad)
+    by = {i["class"]: i["rings"] for i in lc}
+    assert set(by) == {"forest", "water"}
+    assert len(by["forest"]) == 1                  # 임
+    assert len(by["water"]) == 2                   # 천 + 구
+    assert by["forest"][0][0] == (126.98, 37.55)
