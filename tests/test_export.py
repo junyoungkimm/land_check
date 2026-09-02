@@ -266,6 +266,21 @@ def test_fbx_timeout_converted_to_runtime_error(tmp_path, monkeypatch):
         export_mesh_files(mesh, str(tmp_path), ("fbx",))
 
 
+def test_fbx_nonzero_returncode_converted_to_runtime_error(tmp_path, monkeypatch):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    monkeypatch.setattr("terrain_engine.export._find_blender",
+                        lambda: "/fake/blender")
+
+    def fake_run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="bpy 오류")
+
+    monkeypatch.setattr("terrain_engine.export.subprocess.run", fake_run)
+    with pytest.raises(RuntimeError, match="변환 실패"):
+        export_mesh_files(mesh, str(tmp_path), ("fbx",))
+
+
 @pytest.mark.skipif(_blender() is None,
                     reason="Blender 미설치 — fbx 왕복 검증 스킵")
 def test_fbx_with_obj_keeps_obj(tmp_path):
