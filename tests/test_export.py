@@ -1,7 +1,10 @@
+import json
 import os
+import subprocess
 
 import ezdxf
 import numpy as np
+import pytest
 import trimesh
 from terrain_engine.export import export_contour_dxf, export_mesh_files
 from terrain_engine.mesh import build_mesh
@@ -194,3 +197,37 @@ def test_mesh_dxf_class_layers_true_color(tmp_path):
     f3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
     assert len(f3d) == len(m.faces)
     assert {e.dxf.layer for e in f3d} == {"TERRAIN_GREEN", "TERRAIN_GROUND"}
+
+
+def _blender():
+    from terrain_engine.export import _find_blender
+    return _find_blender()
+
+
+@pytest.mark.skipif(_blender() is None,
+                    reason="Blender 미설치 — fbx 왕복 검증 스킵")
+def test_fbx_roundtrip_names_scale_cleanup(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("fbx",),
+                              face_classes=["road", "ground"])
+    assert os.path.basename(files["fbx"]) == "terrain.fbx"
+    assert os.path.getsize(files["fbx"]) > 0
+    # 임시 obj/mtl 정리 (스펙 §5) — fbx만 요청했으므로 남으면 안 됨
+    assert not os.path.exists(os.path.join(str(tmp_path), "terrain.obj"))
+    assert not os.path.exists(os.path.join(str(tmp_path), "material.mtl"))
+    # Blender 재임포트 왕복 — 오브젝트명·치수(미터 보존)
+    probe = os.path.join(os.path.dirname(__file__), "blender_probe_fbx.py")
+    r = subprocess.run(
+        [_blender(), "-b", "--factory-startup", "--python-exit-code", "1",
+         "-P", probe, "--", files["fbx"]],
+        capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]
+    data = json.loads(r.stdout.split("PROBE:", 1)[1].splitlines()[0])
+    objs = data["objects"]
+    road = [n for n in objs if n.startswith("TERRAIN_ROAD")]
+    ground = [n for n in objs if n.startswith("TERRAIN_GROUND")]
+    assert road and ground
+    assert abs(max(objs[road[0]]) - 10.0) < 0.1   # 10m 보존(스케일 회귀 차단)
+    assert data["n_materials"] >= 2               # road·ground 재질(스펙 §5)

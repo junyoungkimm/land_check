@@ -1,5 +1,7 @@
 """3D/CAD 파일 출력. 스펙 §1 출력 계약 — 4개 파일, DXF 단위는 미터($INSUNITS=6)."""
 import os
+import shutil
+import subprocess
 
 import ezdxf
 import trimesh
@@ -45,6 +47,21 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         p = os.path.join(out_dir, "terrain_mesh.dxf")
         _export_mesh_dxf(mesh, buildings, cadastre, p, face_classes)
         files["mesh_dxf"] = p
+    if "fbx" in formats:
+        fbx = os.path.join(out_dir, "terrain.fbx")
+        if "obj" in formats:
+            _export_fbx(files["obj"], fbx)        # 실물 obj 재사용
+        else:
+            tmp_obj = os.path.join(out_dir, "terrain.obj")
+            _export_obj(mesh, buildings, tmp_obj, face_classes)
+            try:
+                _export_fbx(tmp_obj, fbx)
+            finally:
+                # 임시 obj + 동반 MTL(채색 모드 시 생성) 정리 — 스펙 §2
+                for f in (tmp_obj, os.path.join(out_dir, "material.mtl")):
+                    if os.path.exists(f):
+                        os.remove(f)
+        files["fbx"] = fbx
     return files
 
 
@@ -111,6 +128,39 @@ def _export_stl(mesh, buildings, path):
         return
     merged = trimesh.util.concatenate([mesh] + [b["mesh"] for b in buildings])
     merged.export(path)
+
+
+_BLENDER_FBX_SCRIPT = os.path.join(os.path.dirname(__file__), "blender_fbx.py")
+
+
+def _find_blender():
+    """Blender 실행 파일 탐색: BLENDER_PATH → PATH → macOS 기본. 없으면 None."""
+    cand = os.environ.get("BLENDER_PATH")
+    if cand and os.path.exists(cand):
+        return cand
+    p = shutil.which("blender")
+    if p:
+        return p
+    mac = "/Applications/Blender.app/Contents/MacOS/Blender"
+    return mac if os.path.exists(mac) else None
+
+
+def _export_fbx(obj_path, fbx_path):
+    """obj → FBX 바이너리(Blender 헤드리스). 스펙 2026-09-02 fbx §2·§4.
+
+    --python-exit-code 1이 실패 감지의 전제(기본은 예외에도 종료코드 0).
+    """
+    blender = _find_blender()
+    if blender is None:
+        raise RuntimeError(
+            "fbx 내보내기에는 Blender 필요 — brew install --cask blender "
+            "또는 BLENDER_PATH 설정")
+    cmd = [blender, "-b", "--factory-startup", "--python-exit-code", "1",
+           "-P", _BLENDER_FBX_SCRIPT, "--", obj_path, fbx_path]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        raise RuntimeError(
+            f"Blender fbx 변환 실패(코드 {r.returncode}): {r.stderr[-2000:]}")
 
 
 def export_contour_dxf(contours, out_dir):
