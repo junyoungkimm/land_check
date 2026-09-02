@@ -62,6 +62,7 @@ def main():
     sdoc = ezdxf.readfile(r.files["siteplan_dxf"])
     texts = [e for e in sdoc.modelspace() if e.dxftype() == "TEXT"]
     checks.append(("siteplan 지번 라벨", len(texts) > 0))
+    # 1e6: 실측 fbx ~3MB — 빈/깨진 fbx(수 KB)를 배제하는 정직한 하한
     checks.append(("fbx 생성", os.path.getsize(r.files["fbx"]) > 1e6))
 
     print("=" * 60)
