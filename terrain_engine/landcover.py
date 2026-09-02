@@ -5,10 +5,13 @@
 """
 import numpy as np
 import shapely
-from shapely.geometry import Polygon
+from shapely.geometry import MultiPoint, Polygon
 from shapely.strtree import STRtree
 
 from .project import project_xy
+
+# 분류 시 폴리곤 바깥 버퍼(m) — 공유 경계 삼각형 중심의 부동소수점 오차 흡수용.
+_BOUNDARY_EPS_M = 0.1
 
 # v1 고정 클래스 (스펙 §1) — priority 낮을수록 겹침에서 이김. ground는 미분류 기본값.
 CLASSES = {
@@ -38,9 +41,9 @@ def classify_faces(landcover, mesh, epsg, origin):
             if len(ring) < 3:
                 warnings.append(f"피복({cls}) 링 <3점 — 스킵")
                 continue
-            # 투영 전 위경도 공간에서 면적 체크 (일직선 등 무효 폴리곤 조기 감지)
-            llpoly = Polygon(ring)
-            if llpoly.area == 0:
+            # 투영 전 위경도 공간에서 convex hull 면적 체크 — 일직선 퇴화 링만
+            # 걸러낸다 (자기교차 나비형은 hull>0 → 투영 후 buffer(0) 복구 경로로)
+            if MultiPoint(ring).convex_hull.area == 0:
                 warnings.append(f"피복({cls}) 무효 폴리곤 — 스킵")
                 continue
             xs, ys = project_xy([p[0] for p in ring], [p[1] for p in ring],
@@ -56,8 +59,8 @@ def classify_faces(landcover, mesh, epsg, origin):
             classes.append(cls)
     face_classes = np.full(len(mesh.faces), "ground", dtype=object)
     if polys:
-        # 부동소수점 경계 오류 대비 미세 버퍼(0.1m) 적용
-        buffered = [p.buffer(0.1) for p in polys]
+        # 경계 부동소수점 오차 흡수용 미세 버퍼 (스펙 §1 알려진 한계)
+        buffered = [p.buffer(_BOUNDARY_EPS_M) for p in polys]
         tree = STRtree(buffered)
         cents = shapely.points(mesh.triangles_center[:, :2])
         f_idx, p_idx = tree.query(cents, predicate="within")  # 벌크 질의(스펙 §2)

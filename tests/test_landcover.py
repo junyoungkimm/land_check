@@ -65,6 +65,18 @@ def test_classify_faces_invalid_polygon_isolated():
     assert int((fc == "water").sum()) > 0
 
 
+def test_classify_faces_bowtie_recovered():
+    """자기교차(나비형) 링은 buffer(0)로 복구되어 수용된다 (스펙 §4)."""
+    mesh, epsg, origin = _mesh_and_frame()
+    # WEST 사각형의 꼭짓점 순서를 꼬아 자기교차 생성 (일직선 아님)
+    bowtie = [(126.9800, 37.5450), (126.9880, 37.5560),
+              (126.9880, 37.5450), (126.9800, 37.5560)]
+    fc, n_polys, warns = classify_faces(
+        [{"class": "road", "rings": [bowtie]}], mesh, epsg, origin)
+    assert n_polys == 1 and warns == []           # 스킵 아님 — 복구·수용
+    assert int((fc == "road").sum()) > 0
+
+
 def test_classify_faces_short_ring_and_duplicate_class():
     mesh, epsg, origin = _mesh_and_frame()
     fc, n_polys, warns = classify_faces(
