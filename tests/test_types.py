@@ -40,3 +40,10 @@ def test_report_layer_defaults():
     assert r.n_parcels == 0
     assert r.n_buildings_assumed == 0
     assert r.n_triangles == 0  # 지형 삼각형만 — 불변
+
+
+def test_report_landcover_fields_default():
+    from terrain_engine import Report
+    r = Report()
+    assert r.n_landcover_polys == 0
+    assert r.landcover_coverage == 0.0

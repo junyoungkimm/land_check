@@ -28,6 +28,8 @@ class Report:
     n_buildings: int = 0            # 압출 성공 건물 수
     n_parcels: int = 0             # 지적 필지 수
     n_buildings_assumed: int = 0   # 높이 정보 없어 기본값 쓴 건물 수
+    n_landcover_polys: int = 0     # 수용된 피복 폴리곤 수
+    landcover_coverage: float = 0.0  # ground 제외 분류된 삼각형 비율(%)
 
     @property
     def passed(self) -> bool:

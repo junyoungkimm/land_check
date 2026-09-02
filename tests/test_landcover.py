@@ -1,7 +1,6 @@
 """landcover.classify_faces / split_by_class — 합성 폴리곤, 네트워크 무관."""
 import numpy as np
-import pytest
-from terrain_engine.landcover import CLASSES, classify_faces
+from terrain_engine.landcover import CLASSES, classify_faces, split_by_class
 from terrain_engine.mesh import build_mesh
 from terrain_engine.project import pick_belt, project_to_local
 
@@ -131,8 +130,6 @@ def test_classes_constant_contract():
 
 def test_split_by_class_preserves_faces():
     """분리된 서브메쉬 면 수 합 = 전체 면 수(보존 불변식), 빈 클래스 생략."""
-    from terrain_engine.landcover import split_by_class
-
     mesh, epsg, origin = _mesh_and_frame()
     fc, _, _ = classify_faces(
         [{"class": "road", "rings": [WEST]}], mesh, epsg, origin)
