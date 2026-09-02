@@ -9,3 +9,6 @@ matplotlib
 shapely
 mapbox_earcut
 pytest>=7
+
+# fbx 내보내기(formats에 "fbx")는 외부 도구 Blender 필요 —
+# brew install --cask blender 또는 BLENDER_PATH 환경변수

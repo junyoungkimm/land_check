@@ -35,7 +35,8 @@ def main():
     landcover = (fetch_vworld_landcover(BBOX, KEY)
                  + derive_landcover_from_cadastre(cadastre))
     opt = Options(out_dir=out, grid=200,   # 도심 채색 권장 해상도(스펙 §1)
-                  formats=("obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf"))
+                  formats=("obj", "stl", "mesh_dxf", "contour_dxf",
+                           "siteplan_dxf", "fbx"))
     r = convert(dem, BBOX, opt, buildings=buildings, cadastre=cadastre,
                 landcover=landcover)
 
@@ -45,8 +46,9 @@ def main():
     checks.append(("지적 필지", r.n_parcels > 0))
     checks.append(("피복 폴리곤 수용", r.n_landcover_polys > 0))
     checks.append(("피복 커버리지 >10%", r.landcover_coverage > 10.0))
-    checks.append(("5개 파일 생성",
-                   set(r.files) == {"obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf"}))
+    checks.append(("6개 파일 생성",
+                   set(r.files) == {"obj", "stl", "mesh_dxf", "contour_dxf",
+                                    "siteplan_dxf", "fbx"}))
     sc = trimesh.load(r.files["obj"])
     names = set(sc.geometry) if isinstance(sc, trimesh.Scene) else set()
     checks.append(("obj Scene ≥4 지오메트리(스펙 §5)", len(names) >= 4))
@@ -60,6 +62,7 @@ def main():
     sdoc = ezdxf.readfile(r.files["siteplan_dxf"])
     texts = [e for e in sdoc.modelspace() if e.dxftype() == "TEXT"]
     checks.append(("siteplan 지번 라벨", len(texts) > 0))
+    checks.append(("fbx 생성", os.path.getsize(r.files["fbx"]) > 1e6))
 
     print("=" * 60)
     print(f"도심 수용 테스트 — 북촌 (건물 {r.n_buildings}동 · 지적 {r.n_parcels}필지 · "
