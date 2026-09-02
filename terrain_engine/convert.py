@@ -9,6 +9,7 @@ from . import cadastre as cadastre_mod
 from . import contour as contour_mod
 from . import drape as drape_mod
 from . import export as export_mod
+from . import landcover as landcover_mod
 from . import mesh as mesh_mod
 from . import project as project_mod
 from . import source as source_mod
@@ -16,10 +17,11 @@ from . import validate as validate_mod
 from .types import Report
 
 
-def convert(dem_source, bbox, options, buildings=None, cadastre=None):
-    """GeoTIFF + BBox(EPSG:4326) + (선택)건물·지적 → 3D/CAD 파일 + Report.
+def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=None):
+    """GeoTIFF + BBox(EPSG:4326) + (선택)건물·지적·피복 → 3D/CAD 파일 + Report.
 
-    buildings/cadastre 미지정 시 지형 전용(하위호환).
+    buildings/cadastre/landcover 미지정 시 지형 전용(하위호환).
+    landcover 지정 시 obj·mesh_dxf가 채색 모드(클래스별 재질·레이어)로 출력된다.
 
     Raises:
         BBoxOutsideDemError: BBox가 DEM 범위 밖이거나 유효 데이터가 없을 때 (스펙 §5)
@@ -44,7 +46,15 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None):
     report.n_points = len(mesh.vertices)
     report.n_triangles = len(mesh.faces)
 
-    # 4. 건물·지적 레이어 (선택)
+    # 4. 피복·건물·지적 레이어 (선택)
+    face_classes = None
+    if landcover:
+        face_classes, n_polys, lwarns = landcover_mod.classify_faces(
+            landcover, mesh, epsg, origin)
+        report.warnings.extend(lwarns)
+        report.n_landcover_polys = n_polys
+        report.landcover_coverage = float(
+            100.0 * (face_classes != "ground").sum() / len(face_classes))
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     bld_results = []
     if buildings:
@@ -64,7 +74,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None):
     # 5. 출력
     files = export_mod.export_mesh_files(
         mesh, options.out_dir, options.formats,
-        buildings=bld_results, cadastre=parcels)
+        buildings=bld_results, cadastre=parcels, face_classes=face_classes)
     contours = []
     if "contour_dxf" in options.formats or "siteplan_dxf" in options.formats:
         contours = contour_mod.extract_contours(

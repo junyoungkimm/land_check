@@ -85,3 +85,27 @@ def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
     assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
     assert report.n_buildings == 0 and report.n_parcels == 0
     assert len(trimesh.load(report.files["obj"]).faces) == report.n_triangles
+
+
+from tests.conftest import SYN_LANDCOVER
+
+
+def test_convert_with_landcover(synthetic_dem, tmp_path):
+    opt = Options(out_dir=str(tmp_path), grid=40, formats=("obj", "mesh_dxf"))
+    r = convert(synthetic_dem, BBOX, opt,
+                buildings=SYN_BUILDINGS, landcover=SYN_LANDCOVER)
+    assert r.n_landcover_polys == 2
+    assert r.landcover_coverage > 90.0            # 두 사각형이 BBOX 전체를 덮음
+    # 분류는 지형 삼각형 수를 바꾸지 않는다 (스펙 §0)
+    plain = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path / "p"), grid=40))
+    assert r.n_triangles == plain.n_triangles
+    sc = trimesh.load(r.files["obj"])
+    assert isinstance(sc, trimesh.Scene)          # 채색 모드 Scene
+    doc = ezdxf.readfile(r.files["mesh_dxf"])
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"TERRAIN_ROAD", "TERRAIN_GREEN", "BUILDING"} <= layers
+
+
+def test_convert_landcover_off_by_default(synthetic_dem, tmp_path):
+    r = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path), grid=30))
+    assert r.n_landcover_polys == 0 and r.landcover_coverage == 0.0
