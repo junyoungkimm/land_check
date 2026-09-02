@@ -1,4 +1,4 @@
-"""landcover.classify_faces / split_by_class — 합성 폴리곤, 네트워크 무관."""
+"""landcover.classify_faces — 합성 폴리곤, 네트워크 무관."""
 import numpy as np
 import pytest
 from terrain_engine.landcover import CLASSES, classify_faces
@@ -63,6 +63,27 @@ def test_classify_faces_invalid_polygon_isolated():
     assert n_polys == 1                           # 무효 1개만 스킵
     assert len(warns) == 1
     assert int((fc == "water").sum()) > 0
+
+
+def test_classify_faces_nan_ring_isolated():
+    """NaN 좌표 링은 해당 폴리곤만 스킵+경고 — 전체 변환은 계속 (스펙 §4)."""
+    mesh, epsg, origin = _mesh_and_frame()
+    nan_ring = [(126.98, float("nan")), (126.985, 37.55), (126.99, 37.552)]
+    fc, n_polys, warns = classify_faces(
+        [{"class": "road", "rings": [nan_ring, WEST]}], mesh, epsg, origin)
+    assert n_polys == 1                # 유효한 WEST만 수용
+    assert len(warns) == 1
+    assert int((fc == "road").sum()) > 0
+
+
+def test_classify_faces_ground_class_rejected():
+    """'ground'는 미분류 기본값 — 입력으로 오면 항목 무시+경고."""
+    mesh, epsg, origin = _mesh_and_frame()
+    fc, n_polys, warns = classify_faces(
+        [{"class": "ground", "rings": [WEST]}], mesh, epsg, origin)
+    assert n_polys == 0
+    assert len(warns) == 1
+    assert set(fc) == {"ground"}
 
 
 def test_classify_faces_bowtie_recovered():

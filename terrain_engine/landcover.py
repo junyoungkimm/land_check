@@ -34,29 +34,40 @@ def classify_faces(landcover, mesh, epsg, origin):
     polys, prios, classes = [], [], []
     for item in landcover:
         cls = item.get("class")
-        if cls not in CLASSES or cls == "ground":
+        if cls == "ground":
+            warnings.append("피복 클래스 'ground'는 기본값 — 입력 불가, 항목 무시")
+            continue
+        if cls not in CLASSES:
             warnings.append(f"미지 피복 클래스 '{cls}' — 항목 무시")
             continue
         for ring in item.get("rings") or []:
-            if len(ring) < 3:
-                warnings.append(f"피복({cls}) 링 <3점 — 스킵")
+            try:
+                if len(ring) < 3:
+                    warnings.append(f"피복({cls}) 링 <3점 — 스킵")
+                    continue
+                lons = [p[0] for p in ring]
+                lats = [p[1] for p in ring]
+                if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
+                    warnings.append(f"피복({cls}) 좌표 비정상 — 스킵")
+                    continue
+                # 투영 전 위경도 공간에서 convex hull 면적 체크 — 일직선 퇴화 링만
+                # 걸러낸다 (자기교차 나비형은 hull>0 → 투영 후 buffer(0) 복구 경로로)
+                if MultiPoint(ring).convex_hull.area == 0:
+                    warnings.append(f"피복({cls}) 퇴화 링(면적 0) — 스킵")
+                    continue
+                xs, ys = project_xy(lons, lats, epsg, origin)
+                poly = Polygon(zip(xs, ys))
+                if not poly.is_valid:
+                    poly = poly.buffer(0)
+                if poly.is_empty:
+                    warnings.append(f"피복({cls}) 폴리곤 복구 실패 — 스킵")
+                    continue
+                polys.append(poly)
+                prios.append(CLASSES[cls]["priority"])
+                classes.append(cls)
+            except Exception:
+                warnings.append(f"피복({cls}) 폴리곤 처리 실패 — 스킵")
                 continue
-            # 투영 전 위경도 공간에서 convex hull 면적 체크 — 일직선 퇴화 링만
-            # 걸러낸다 (자기교차 나비형은 hull>0 → 투영 후 buffer(0) 복구 경로로)
-            if MultiPoint(ring).convex_hull.area == 0:
-                warnings.append(f"피복({cls}) 무효 폴리곤 — 스킵")
-                continue
-            xs, ys = project_xy([p[0] for p in ring], [p[1] for p in ring],
-                                epsg, origin)
-            poly = Polygon(zip(xs, ys))
-            if not poly.is_valid:
-                poly = poly.buffer(0)
-            if poly.is_empty:
-                warnings.append(f"피복({cls}) 무효 폴리곤 — 스킵")
-                continue
-            polys.append(poly)
-            prios.append(CLASSES[cls]["priority"])
-            classes.append(cls)
     face_classes = np.full(len(mesh.faces), "ground", dtype=object)
     if polys:
         # 경계 부동소수점 오차 흡수용 미세 버퍼 (스펙 §1 알려진 한계)
@@ -64,6 +75,7 @@ def classify_faces(landcover, mesh, epsg, origin):
         tree = STRtree(buffered)
         cents = shapely.points(mesh.triangles_center[:, :2])
         f_idx, p_idx = tree.query(cents, predicate="within")  # 벌크 질의(스펙 §2)
+        # 999 = 어떤 클래스 priority보다 큰 센티널 (CLASSES 확장 시 유지할 것)
         best = np.full(len(cents), 999, dtype=int)
         for fi, pj in zip(f_idx, p_idx):
             if prios[pj] < best[fi]:
