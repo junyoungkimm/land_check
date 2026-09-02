@@ -1,7 +1,8 @@
-"""도심 결합 수용 테스트 — 실지역에서 지형+건물+지적 전체 파이프라인.
+"""도심 결합 수용 테스트 — 실지역에서 지형+건물+지적+피복 전체 파이프라인.
 
-VWorld 국가건물(LT_C_SPBD) + VWorld 지적(무료 API키) + terrarium 지형 → convert
-→ 결합 파일 검증. API키: 환경변수 VWORLD_KEY. 네트워크 필요(CI와 분리).
+VWorld 국가건물(LT_C_SPBD) + 지적(LP_PA_CBND_BUBUN) + 피복(UPISUQ+지목 파생)
++ terrarium 지형 → convert → 채색 매싱 모델 검증. API키: 환경변수 VWORLD_KEY.
+네트워크 필요(CI와 분리). bbox는 poc_landcover.py 검증 영역(북촌+삼청공원 ~1km).
 """
 import os
 import sys
@@ -15,8 +16,10 @@ from terrain_engine import Options, convert
 from terrain_engine.sources.terrarium import fetch_terrarium
 from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
+from terrain_engine.sources.vworld_landcover import (
+    derive_landcover_from_cadastre, fetch_vworld_landcover)
 
-BBOX = (126.9835, 37.5810, 126.9855, 37.5830)  # 북촌 소구역
+BBOX = (126.9790, 37.5770, 126.9900, 37.5860)  # 북촌+삼청공원 (~1km)
 KEY = os.environ.get("VWORLD_KEY")
 
 
@@ -29,27 +32,38 @@ def main():
     dem = fetch_terrarium(BBOX, f"{out}/dem.tif")
     buildings = fetch_vworld_buildings(BBOX, KEY)
     cadastre = fetch_vworld_cadastre(BBOX, KEY)
-    opt = Options(out_dir=out,
+    landcover = (fetch_vworld_landcover(BBOX, KEY)
+                 + derive_landcover_from_cadastre(cadastre))
+    opt = Options(out_dir=out, grid=200,   # 도심 채색 권장 해상도(스펙 §1)
                   formats=("obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf"))
-    r = convert(dem, BBOX, opt, buildings=buildings, cadastre=cadastre)
+    r = convert(dem, BBOX, opt, buildings=buildings, cadastre=cadastre,
+                landcover=landcover)
 
     checks = []
     checks.append(("건물 압출", r.n_buildings > 0))
     checks.append(("실측 층수 보유(국가건물)", r.n_buildings_assumed < r.n_buildings))
     checks.append(("지적 필지", r.n_parcels > 0))
+    checks.append(("피복 폴리곤 수용", r.n_landcover_polys > 0))
+    checks.append(("피복 커버리지 >10%", r.landcover_coverage > 10.0))
     checks.append(("5개 파일 생성",
                    set(r.files) == {"obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf"}))
-    checks.append(("obj 재로드", trimesh.load(r.files["obj"]) is not None))
+    sc = trimesh.load(r.files["obj"])
+    names = set(sc.geometry) if isinstance(sc, trimesh.Scene) else set()
+    checks.append(("obj Scene ≥4 지오메트리(스펙 §5)", len(names) >= 4))
+    checks.append(("obj road·green 클래스 존재",
+                   any(n.startswith("TERRAIN_ROAD") for n in names)
+                   and any(n.startswith("TERRAIN_GREEN") for n in names)))
     doc = ezdxf.readfile(r.files["mesh_dxf"])
     layers = {ly.dxf.name for ly in doc.layers}
-    checks.append(("mesh_dxf 레이어", {"TERRAIN", "BUILDING", "CADASTRE"} <= layers))
+    checks.append(("mesh_dxf 채색 레이어",
+                   {"TERRAIN_ROAD", "TERRAIN_GROUND", "BUILDING", "CADASTRE"} <= layers))
     sdoc = ezdxf.readfile(r.files["siteplan_dxf"])
     texts = [e for e in sdoc.modelspace() if e.dxftype() == "TEXT"]
     checks.append(("siteplan 지번 라벨", len(texts) > 0))
 
     print("=" * 60)
     print(f"도심 수용 테스트 — 북촌 (건물 {r.n_buildings}동 · 지적 {r.n_parcels}필지 · "
-          f"높이추측 {r.n_buildings_assumed})")
+          f"피복 {r.n_landcover_polys}폴리곤 · 커버리지 {r.landcover_coverage:.1f}%)")
     print("=" * 60)
     for name, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}")

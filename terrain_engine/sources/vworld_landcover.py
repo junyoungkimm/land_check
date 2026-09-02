@@ -31,7 +31,7 @@ def parse_vworld_landcover(features, cls):
     return [{"class": cls, "rings": rings}] if rings else []
 
 
-def fetch_vworld_landcover(bbox, api_key, max_pages=20):
+def fetch_vworld_landcover(bbox, api_key, max_pages=20):  # 도로 폴리곤 다수 지역 대비 — 지적(10)보다 여유
     """bbox 피복(road/parking/green) fetch → 표준 형식. (네트워크, API키, 페이징)
 
     레이어가 해당 지역에 없으면(NOT_FOUND) 그 클래스만 조용히 비운다.
