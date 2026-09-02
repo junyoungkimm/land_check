@@ -1,3 +1,5 @@
+import os
+
 import ezdxf
 import numpy as np
 import trimesh
@@ -136,9 +138,6 @@ def test_siteplan_dxf(tmp_path):
     assert len(lw) >= 3   # 건물 풋프린트 + 지적 경계 + 등고선
 
 
-import os as _os
-
-
 def _fc(m, cls="road", n=None):
     """앞 n개 face를 cls, 나머지 ground인 face_classes 배열."""
     n = len(m.faces) // 2 if n is None else n
@@ -160,9 +159,9 @@ def test_obj_colored_scene_with_materials(tmp_path):
                         if n.startswith("TERRAIN"))
     assert terrain_faces == len(m.faces)
     # MTL 재질명 계약 (스펙 §1)
-    mtls = [f for f in _os.listdir(tmp_path) if f.endswith(".mtl")]
+    mtls = [f for f in os.listdir(tmp_path) if f.endswith(".mtl")]
     assert mtls
-    mtl_txt = "".join(open(_os.path.join(tmp_path, f)).read() for f in mtls)
+    mtl_txt = "".join(open(os.path.join(tmp_path, f)).read() for f in mtls)
     assert "TERRAIN_ROAD" in mtl_txt and "BUILDING" in mtl_txt
 
 
@@ -181,3 +180,17 @@ def test_obj_plain_still_plain_without_face_classes(tmp_path):
     files = _emf(m, str(tmp_path), ("obj",))
     assert "mtllib" not in open(files["obj"]).read()
     assert len(trimesh.load(files["obj"]).faces) == len(m.faces)
+
+
+def test_mesh_dxf_class_layers_true_color(tmp_path):
+    """채색 모드: TERRAIN_* 레이어(true color RGB=팔레트), 면 수 보존, TERRAIN 없음."""
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("mesh_dxf",), face_classes=_fc(m, "green"))
+    doc = ezdxf.readfile(files["mesh_dxf"])
+    layers = {ly.dxf.name: ly for ly in doc.layers}
+    assert "TERRAIN_GREEN" in layers and "TERRAIN_GROUND" in layers
+    assert "TERRAIN" not in layers                       # 단일 레이어 대체됨
+    assert layers["TERRAIN_GREEN"].rgb == (0x66, 0xbb, 0x6a)   # 스펙 §1 팔레트
+    f3d = [e for e in doc.modelspace() if e.dxftype() == "3DFACE"]
+    assert len(f3d) == len(m.faces)
+    assert {e.dxf.layer for e in f3d} == {"TERRAIN_GREEN", "TERRAIN_GROUND"}

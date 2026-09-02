@@ -43,7 +43,7 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         files["stl"] = p
     if "mesh_dxf" in formats:
         p = os.path.join(out_dir, "terrain_mesh.dxf")
-        _export_mesh_dxf(mesh, buildings, cadastre, p)
+        _export_mesh_dxf(mesh, buildings, cadastre, p, face_classes)
         files["mesh_dxf"] = p
     return files
 
@@ -55,13 +55,21 @@ def _faces_to_3dface(msp, mesh, layer):
         e.dxf.layer = layer
 
 
-def _export_mesh_dxf(mesh, buildings, cadastre, path):
+def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None):
     doc = _new_dxf()
-    for name, color in [("TERRAIN", 8), ("BUILDING", 3),
-                        ("BUILDING_ASSUMED", 1), ("CADASTRE", 2)]:
-        doc.layers.add(name, color=color)
     msp = doc.modelspace()
-    _faces_to_3dface(msp, mesh, "TERRAIN")
+    if face_classes is None:
+        doc.layers.add("TERRAIN", color=8)
+        _faces_to_3dface(msp, mesh, "TERRAIN")
+    else:
+        from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만 필요
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            name = f"TERRAIN_{cls.upper()}"
+            layer = doc.layers.add(name)
+            layer.rgb = _hex_rgb(CLASSES[cls]["color"])   # true color (R2010)
+            _faces_to_3dface(msp, sub, name)
+    for name, color in [("BUILDING", 3), ("BUILDING_ASSUMED", 1), ("CADASTRE", 2)]:
+        doc.layers.add(name, color=color)
     for b in buildings:
         _faces_to_3dface(msp, b["mesh"],
                          "BUILDING_ASSUMED" if b.get("assumed") else "BUILDING")
@@ -83,7 +91,7 @@ def _export_obj(mesh, buildings, path, face_classes=None):
             sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
         sc.export(path)
         return
-    from .landcover import CLASSES, split_by_class
+    from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만 필요
     sc = trimesh.Scene()
     for cls, sub in split_by_class(mesh, face_classes).items():
         name = f"TERRAIN_{cls.upper()}"
