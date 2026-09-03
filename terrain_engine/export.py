@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 
 import ezdxf
 import trimesh
@@ -24,6 +25,15 @@ def _material(name, hex_color):
     return trimesh.visual.TextureVisuals(
         material=trimesh.visual.material.SimpleMaterial(
             name=name, diffuse=_hex_rgb(hex_color) + (255,)))
+
+
+def _texture_material(name, cls, vertices):
+    """절차적 텍스처 재질 + 월드좌표 planar UV. _material(단색)과 대칭."""
+    from .texture import make_texture, planar_uv  # 지역 import — 텍스처 모드에서만
+    return trimesh.visual.TextureVisuals(
+        uv=planar_uv(vertices),
+        material=trimesh.visual.material.SimpleMaterial(
+            name=name, image=make_texture(cls)))
 
 
 def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
@@ -53,17 +63,12 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         if "obj" in formats:
             _export_fbx(files["obj"], fbx)        # 실물 obj 재사용
         else:
-            before = set(os.listdir(out_dir))
-            tmp_obj = os.path.join(out_dir, "terrain.obj")
-            _export_obj(mesh, buildings, tmp_obj, face_classes, texture)
-            try:
+            # 임시 obj+mtl+클래스별 png를 격리 디렉터리에 만들어 fbx로 임베드 —
+            # out_dir엔 fbx만 남고 임시물은 디렉터리째 자동 삭제(스펙 §4).
+            with tempfile.TemporaryDirectory() as td:
+                tmp_obj = os.path.join(td, "terrain.obj")
+                _export_obj(mesh, buildings, tmp_obj, face_classes, texture)
                 _export_fbx(tmp_obj, fbx)
-            finally:
-                # obj·mtl·클래스별 png 등 이 변환이 만든 임시물 일괄 정리(스펙 §4)
-                for f in os.listdir(out_dir):
-                    full = os.path.join(out_dir, f)
-                    if f not in before and full != fbx and os.path.isfile(full):
-                        os.remove(full)
         files["fbx"] = fbx
     return files
 
@@ -113,20 +118,11 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False):
         return
     from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만 필요
     sc = trimesh.Scene()
-    if texture:
-        from .texture import make_texture, planar_uv
-        for cls, sub in split_by_class(mesh, face_classes).items():
-            name = f"TERRAIN_{cls.upper()}"
-            sub.visual = trimesh.visual.TextureVisuals(
-                uv=planar_uv(sub.vertices),
-                material=trimesh.visual.material.SimpleMaterial(
-                    name=name, image=make_texture(cls)))
-            sc.add_geometry(sub, geom_name=name)
-    else:
-        for cls, sub in split_by_class(mesh, face_classes).items():
-            name = f"TERRAIN_{cls.upper()}"
-            sub.visual = _material(name, CLASSES[cls]["color"])
-            sc.add_geometry(sub, geom_name=name)
+    for cls, sub in split_by_class(mesh, face_classes).items():
+        name = f"TERRAIN_{cls.upper()}"
+        sub.visual = (_texture_material(name, cls, sub.vertices) if texture
+                      else _material(name, CLASSES[cls]["color"]))
+        sc.add_geometry(sub, geom_name=name)
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
         bmesh.visual = _material("BUILDING", BUILDING_COLOR)
