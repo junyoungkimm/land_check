@@ -83,3 +83,48 @@ def test_drape_skips_degenerate_and_ignores_nondraped():
 def test_drape_default_offset_constant():
     from terrain_engine.pavement import DRAPE_OFFSET_M
     assert DRAPE_OFFSET_M == 0.15
+
+
+def test_drape_isolates_unexpected_exception():
+    """elev_fn 예외 등 예기치 못한 오류는 링 단위로 격리(convert 중단 방지) — CRITICAL 리뷰."""
+    epsg, origin = _frame()
+
+    def boom(lo, la):
+        raise RuntimeError("DEM 샘플 실패")
+
+    res, warns = drape_pavement(
+        [{"class": "road", "rings": [SMALL]}], epsg, origin, boom, densify_m=5.0)
+    assert res == []                                     # 예외가 전파되지 않고 스킵
+    assert len(warns) == 1 and "스킵" in warns[0]
+
+
+def test_drape_multipolygon_warns_on_dropped_part():
+    """자기교차(figure-8) 링 → buffer(0) 2 분리 파트, 최대만 쓰고 폐기 경고 — IMPORTANT 리뷰."""
+    from terrain_engine.project import unproject_xy
+    epsg, origin = _frame()
+    # 미터공간 두 로브가 원점서 교차 → buffer(0)이 2개 분리 파트(각 225㎡)로 분할
+    m = [(0, 0), (30, 30), (30, 0), (0, 30),
+         (0, 0), (-30, -30), (-30, 0), (0, -30)]
+    lo, la = unproject_xy(np.array([p[0] for p in m]),
+                          np.array([p[1] for p in m]), epsg, origin)
+    fig8 = list(zip(lo, la))
+    res, warns = drape_pavement(
+        [{"class": "road", "rings": [fig8]}], epsg, origin,
+        lambda _lo, _la: 50.0, densify_m=5.0)
+    assert len(res) == 1                                 # 최대 파트로 면 생성
+    assert any("다중 파트" in w for w in warns)           # 폐기 경고(무경고 폐기 금지)
+
+
+def test_drape_no_unreferenced_vertices():
+    """면 필터(중심점·슬리버) 후 미참조 정점이 남지 않는 불변식 — Minor 리뷰.
+
+    process=False라 정리 없으면 고아 정점이 export(obj/stl)를 부풀림. 오목(L자)은
+    중심점 필터가 면을 많이 떨궈 고아가 생기기 쉬운 형상 → 가드로 고정.
+    """
+    epsg, origin = _frame()
+    L = [(126.986, 37.5500), (126.990, 37.5500), (126.990, 37.5505),
+         (126.9865, 37.5505), (126.9865, 37.5515), (126.986, 37.5515)]
+    res, _ = drape_pavement(
+        [{"class": "parking", "rings": [L]}], epsg, origin, _hill, densify_m=5.0)
+    m = res[0]["mesh"]
+    assert len(np.unique(m.faces)) == len(m.vertices)    # 모든 정점이 면에 참조됨

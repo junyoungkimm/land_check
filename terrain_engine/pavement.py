@@ -17,8 +17,17 @@ from .project import project_xy, unproject_xy
 DRAPE_OFFSET_M = 0.15   # 지형 위 미세 들어올림 — z-fighting 방지(스펙 §2)
 
 
+def _sample_z(lons, lats, elev_fn, offset):
+    """(lons, lats) 위경도 → 지형고도+offset numpy 배열. 경계·내부 고도 샘플 공용."""
+    return np.array([elev_fn(lo, la) + offset
+                     for lo, la in zip(np.atleast_1d(lons), np.atleast_1d(lats))])
+
+
 def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset):
-    """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, None) 또는 (None, 사유)."""
+    """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
+
+    성공: (mesh, None) 또는 (mesh, 비치명경고). 스킵: (None, 사유).
+    """
     lons = [p[0] for p in ring]; lats = [p[1] for p in ring]
     if len(ring) < 3:
         return None, "링 <3점"
@@ -32,12 +41,17 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset):
         poly = poly.buffer(0)
     if poly.is_empty or poly.area < 1.0:
         return None, "무효/면적<1㎡"
-    if poly.geom_type != "Polygon":                        # buffer(0) → MultiPolygon: 최대 파트
-        poly = max(poly.geoms, key=lambda g: g.area)
+    note = None
+    if poly.geom_type != "Polygon":            # buffer(0) → MultiPolygon: 최대 파트만 사용
+        parts = sorted(poly.geoms, key=lambda g: g.area, reverse=True)
+        poly = parts[0]
+        dropped = sum(g.area for g in parts[1:])
+        if dropped >= 1.0:                     # 무경고 폐기 금지(리뷰): 데이터 품질 신호
+            note = f"buffer(0) 다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
     # 경계 densify(위경도) → 미터 + 고도
     blon, blat = densify_ring_ll(ring, epsg, origin, densify_m)
     bx, by = project_xy(blon, blat, epsg, origin)
-    bz = np.array([elev_fn(lo, la) + offset for lo, la in zip(blon, blat)])
+    bz = _sample_z(blon, blat, elev_fn, offset)
     # 내부 그리드(미터) — 넓은 면 중앙 순응
     minx, miny, maxx, maxy = poly.bounds
     gx = np.arange(minx + densify_m / 2, maxx, densify_m)
@@ -50,8 +64,7 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset):
         ipts = np.empty((0, 2))
     if len(ipts):
         ilon, ilat = unproject_xy(ipts[:, 0], ipts[:, 1], epsg, origin)
-        iz = np.array([elev_fn(lo, la) + offset
-                       for lo, la in zip(np.atleast_1d(ilon), np.atleast_1d(ilat))])
+        iz = _sample_z(ilon, ilat, elev_fn, offset)
         P2 = np.vstack([np.column_stack([bx, by]), ipts])
         Z = np.concatenate([bz, iz])
     else:
@@ -76,7 +89,9 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset):
     if len(faces) == 0:
         return None, "빈 면"
     verts = np.column_stack([P2[:, 0], P2[:, 1], Z])
-    return trimesh.Trimesh(vertices=verts, faces=faces, process=False), None
+    mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
+    mesh.remove_unreferenced_vertices()        # 필터로 떨군 면의 고아 정점 정리(export 부풀림 방지)
+    return mesh, note
 
 
 def drape_pavement(landcover, epsg, origin, elev_fn, densify_m, offset=DRAPE_OFFSET_M):
@@ -90,9 +105,15 @@ def drape_pavement(landcover, epsg, origin, elev_fn, densify_m, offset=DRAPE_OFF
         if cls not in DRAPED_CLASSES:
             continue
         for ring in item.get("rings") or []:
-            mesh, err = _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset)
-            if mesh is None:
-                warnings.append(f"포장면({cls}) {err} — 스킵")
+            try:                               # 링 단위 격리: 나쁜 좌표 1개가 convert 중단 못 함
+                mesh, note = _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset)
+            except Exception:
+                warnings.append(f"포장면({cls}) 처리 실패 — 스킵")
                 continue
+            if mesh is None:
+                warnings.append(f"포장면({cls}) {note} — 스킵")
+                continue
+            if note:                           # 성공했지만 비치명 경고(예: 파트 폐기)
+                warnings.append(f"포장면({cls}) {note}")
             results.append({"class": cls, "mesh": mesh})
     return results, warnings
