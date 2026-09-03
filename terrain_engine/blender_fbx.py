@@ -18,7 +18,7 @@ def main():
     else:                                        # Blender 3.x
         bpy.ops.import_scene.obj(filepath=obj_path)
     bpy.ops.export_scene.fbx(filepath=fbx_path, use_selection=False,
-                             path_mode="COPY", embed_textures=False)
+                             path_mode="COPY", embed_textures=True)
     print(f"fbx 변환 완료: {fbx_path}")
 
 

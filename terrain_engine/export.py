@@ -53,15 +53,17 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         if "obj" in formats:
             _export_fbx(files["obj"], fbx)        # 실물 obj 재사용
         else:
+            before = set(os.listdir(out_dir))
             tmp_obj = os.path.join(out_dir, "terrain.obj")
-            _export_obj(mesh, buildings, tmp_obj, face_classes)
+            _export_obj(mesh, buildings, tmp_obj, face_classes, texture)
             try:
                 _export_fbx(tmp_obj, fbx)
             finally:
-                # 임시 obj + 동반 MTL(채색 모드 시 생성) 정리 — 스펙 §2
-                for f in (tmp_obj, os.path.join(out_dir, "material.mtl")):
-                    if os.path.exists(f):
-                        os.remove(f)
+                # obj·mtl·클래스별 png 등 이 변환이 만든 임시물 일괄 정리(스펙 §4)
+                for f in os.listdir(out_dir):
+                    full = os.path.join(out_dir, f)
+                    if f not in before and full != fbx and os.path.isfile(full):
+                        os.remove(full)
         files["fbx"] = fbx
     return files
 

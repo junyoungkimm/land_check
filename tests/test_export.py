@@ -318,3 +318,17 @@ def test_obj_texture_false_unchanged(tmp_path):
     tv = [g for n, g in sc.geometry.items() if n.startswith("TERRAIN_")]
     # 단색 모드: SimpleMaterial(색)만, UV 텍스처 이미지 없음
     assert tv and all(getattr(g.visual, "uv", None) is None for g in tv)
+
+
+@pytest.mark.skipif(_blender() is None,
+                    reason="Blender 미설치 — fbx 텍스처 검증 스킵")
+def test_fbx_texture_cleanup(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [12, 0, 0], [12, 12, 0], [0, 12, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("fbx",),
+                              face_classes=["road", "ground"], texture=True)
+    assert os.path.getsize(files["fbx"]) > 0
+    # fbx만 요청 → obj·mtl·png 잔존 없음(fbx 하나만)
+    leftover = [f for f in os.listdir(str(tmp_path)) if f != "terrain.fbx"]
+    assert leftover == [], leftover
