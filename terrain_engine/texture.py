@@ -8,13 +8,16 @@ from PIL import Image
 
 from .landcover import CLASSES
 
-# 클래스별 파라미터 — scale(얼룩 주파수, 작을수록 큰 얼룩), var(명도 대비 0..1), seed
-_CLASS_SCALE = {"road": 3.0, "parking": 3.0, "water": 8.0,
-                "green": 14.0, "forest": 20.0, "ground": 8.0}
-_CLASS_VAR = {"road": 0.18, "parking": 0.20, "water": 0.30,
-              "green": 0.45, "forest": 0.55, "ground": 0.35}
-_CLASS_SEED = {"road": 11, "parking": 22, "water": 33,
-               "green": 44, "forest": 55, "ground": 66}
+# 클래스별 파라미터 (scale, var, seed) — 한 곳에서 정의해 landcover.CLASSES 확장 시
+# 여기만 맞추면 됨. scale=얼룩 주파수(작을수록 큰 얼룩), var=명도 대비 0..1, seed=패턴 시드.
+_CLASS_PARAMS = {
+    "road":    (3.0, 0.18, 11),
+    "parking": (3.0, 0.20, 22),
+    "water":   (8.0, 0.30, 33),
+    "green":   (14.0, 0.45, 44),
+    "forest":  (20.0, 0.55, 55),
+    "ground":  (8.0, 0.35, 66),
+}
 _TILE_M = 6.0
 _SIZE = 512
 
@@ -36,10 +39,10 @@ def _tileable_noise(size, scale, seed):
 
 
 def make_texture(cls, size=_SIZE):
-    """클래스 → tileable PIL 텍스처. cls가 CLASSES에 없으면 KeyError."""
+    """클래스 → tileable PIL 텍스처. 지원 클래스가 아니면 KeyError."""
+    scale, var, seed = _CLASS_PARAMS[cls]
     base = _hex_rgb(CLASSES[cls]["color"])
-    n = _tileable_noise(size, _CLASS_SCALE[cls], _CLASS_SEED[cls])
-    var = _CLASS_VAR[cls]
+    n = _tileable_noise(size, scale, seed)
     factor = (1.0 - var / 2) + var * n
     img = np.clip(base[None, None, :] * factor[:, :, None], 0, 255).astype("uint8")
     return Image.fromarray(img)

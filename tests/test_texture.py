@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
+from terrain_engine.landcover import CLASSES
 from terrain_engine.texture import make_texture, planar_uv
+
+
+def test_all_landcover_classes_have_texture():
+    # CLASSES 확장 시 _CLASS_PARAMS 누락을 즉시 잡는 커버리지 스모크
+    for cls in CLASSES:
+        a = np.asarray(make_texture(cls))
+        assert a.shape == (512, 512, 3) and a.dtype == np.uint8
 
 
 def test_texture_deterministic():
