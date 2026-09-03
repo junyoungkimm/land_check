@@ -26,6 +26,8 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     Raises:
         BBoxOutsideDemError: BBox가 DEM 범위 밖이거나 유효 데이터가 없을 때 (스펙 §5)
     """
+    if options.texture and not landcover:
+        raise ValueError("texture=True는 landcover 필요")  # fail-fast(무거운 DEM 처리 전)
     os.makedirs(options.out_dir, exist_ok=True)
     report = Report()
 
@@ -55,8 +57,6 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         report.n_landcover_polys = n_polys
         report.landcover_coverage = float(
             100.0 * (face_classes != "ground").sum() / len(face_classes))
-    if options.texture and face_classes is None:
-        raise ValueError("texture=True는 landcover 필요")
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     bld_results = []
     if buildings:
