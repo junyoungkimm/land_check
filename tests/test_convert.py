@@ -106,3 +106,10 @@ def test_convert_with_landcover(synthetic_dem, tmp_path):
 def test_convert_landcover_off_by_default(synthetic_dem, tmp_path):
     r = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path), grid=30))
     assert r.n_landcover_polys == 0 and r.landcover_coverage == 0.0
+
+
+def test_convert_texture_requires_landcover(synthetic_dem, tmp_path):
+    from terrain_engine import Options, convert
+    opt = Options(out_dir=str(tmp_path), formats=("obj",), texture=True)
+    with pytest.raises(ValueError, match="landcover"):
+        convert(synthetic_dem, BBOX, opt)

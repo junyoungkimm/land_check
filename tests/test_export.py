@@ -292,3 +292,29 @@ def test_fbx_with_obj_keeps_obj(tmp_path):
     assert os.path.exists(files["obj"])           # 실물 obj 유지
     assert os.path.exists(os.path.join(str(tmp_path), "material.mtl"))
     assert os.path.getsize(files["fbx"]) > 0
+
+
+def test_obj_texture_mode(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [12, 0, 0], [12, 12, 0], [0, 12, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj",),
+                              face_classes=["road", "ground"], texture=True)
+    sc = trimesh.load(files["obj"])
+    # 각 지형 지오메트리에 텍스처 이미지·UV 존재
+    tv = [g for n, g in sc.geometry.items() if n.startswith("TERRAIN_")]
+    assert tv and all(getattr(g.visual, "uv", None) is not None for g in tv)
+    assert all(getattr(g.visual, "material", None) is not None
+               and g.visual.material.image is not None for g in tv)
+
+
+def test_obj_texture_false_unchanged(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [12, 0, 0], [12, 12, 0], [0, 12, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj",),
+                              face_classes=["road", "ground"])   # texture 기본 False
+    sc = trimesh.load(files["obj"])
+    tv = [g for n, g in sc.geometry.items() if n.startswith("TERRAIN_")]
+    # 단색 모드: SimpleMaterial(색)만, UV 텍스처 이미지 없음
+    assert tv and all(getattr(g.visual, "uv", None) is None for g in tv)

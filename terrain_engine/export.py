@@ -27,17 +27,18 @@ def _material(name, hex_color):
 
 
 def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
-                      face_classes=None):
+                      face_classes=None, texture=False):
     """지형(+선택 건물/지적/피복)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}
 
     face_classes(피복 분류)가 있으면 obj·mesh_dxf가 채색 모드로 출력(스펙 §1).
+    texture=True면 obj 채색 모드가 단색 대신 절차적 텍스처 재질을 사용(피복 필요).
     """
     buildings = buildings or []
     cadastre = cadastre or []
     files = {}
     if "obj" in formats:
         p = os.path.join(out_dir, "terrain.obj")
-        _export_obj(mesh, buildings, p, face_classes)
+        _export_obj(mesh, buildings, p, face_classes, texture)
         files["obj"] = p
     if "stl" in formats:
         p = os.path.join(out_dir, "terrain.stl")
@@ -96,8 +97,8 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None):
     doc.saveas(path)
 
 
-def _export_obj(mesh, buildings, path, face_classes=None):
-    """채색 모드(face_classes)면 항상 Scene+MTL. 아니면 기존 경로(하위호환)."""
+def _export_obj(mesh, buildings, path, face_classes=None, texture=False):
+    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처 재질."""
     if face_classes is None:
         if not buildings:
             mesh.export(path)
@@ -110,10 +111,20 @@ def _export_obj(mesh, buildings, path, face_classes=None):
         return
     from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만 필요
     sc = trimesh.Scene()
-    for cls, sub in split_by_class(mesh, face_classes).items():
-        name = f"TERRAIN_{cls.upper()}"
-        sub.visual = _material(name, CLASSES[cls]["color"])
-        sc.add_geometry(sub, geom_name=name)
+    if texture:
+        from .texture import make_texture, planar_uv
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            name = f"TERRAIN_{cls.upper()}"
+            sub.visual = trimesh.visual.TextureVisuals(
+                uv=planar_uv(sub.vertices),
+                material=trimesh.visual.material.SimpleMaterial(
+                    name=name, image=make_texture(cls)))
+            sc.add_geometry(sub, geom_name=name)
+    else:
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            name = f"TERRAIN_{cls.upper()}"
+            sub.visual = _material(name, CLASSES[cls]["color"])
+            sc.add_geometry(sub, geom_name=name)
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
         bmesh.visual = _material("BUILDING", BUILDING_COLOR)

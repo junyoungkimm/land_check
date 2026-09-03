@@ -12,6 +12,7 @@ class Options:
     floor_height: float = 3.3       # 층고(m) — height 없을 때 levels×floor_height
     default_levels: int = 3         # height·levels 둘 다 없을 때 기본 층수
     densify_m: float = 5.0          # 드레이프 세그먼트 분할 간격(m)
+    texture: bool = False           # True=절차적 텍스처 재질(피복 필요), False=단색
 
 
 @dataclass

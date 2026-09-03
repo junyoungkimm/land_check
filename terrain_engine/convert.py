@@ -55,6 +55,8 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         report.n_landcover_polys = n_polys
         report.landcover_coverage = float(
             100.0 * (face_classes != "ground").sum() / len(face_classes))
+    if options.texture and face_classes is None:
+        raise ValueError("texture=True는 landcover 필요")
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     bld_results = []
     if buildings:
@@ -74,7 +76,8 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     # 5. 출력
     files = export_mod.export_mesh_files(
         mesh, options.out_dir, options.formats,
-        buildings=bld_results, cadastre=parcels, face_classes=face_classes)
+        buildings=bld_results, cadastre=parcels, face_classes=face_classes,
+        texture=options.texture)
     contours = []
     if "contour_dxf" in options.formats or "siteplan_dxf" in options.formats:
         contours = contour_mod.extract_contours(
