@@ -88,19 +88,24 @@ def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
 
 
 def test_convert_with_landcover(synthetic_dem, tmp_path):
-    opt = Options(out_dir=str(tmp_path), grid=40, formats=("obj", "mesh_dxf"))
+    """road는 드레이프로 라우팅, green은 삼각형 분류."""
+    opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,   # 큰 링 빠르게
+                  formats=("obj", "mesh_dxf"))
     r = convert(synthetic_dem, BBOX, opt,
                 buildings=SYN_BUILDINGS, landcover=SYN_LANDCOVER)
-    assert r.n_landcover_polys == 2
-    assert r.landcover_coverage > 90.0            # 두 사각형이 BBOX 전체를 덮음
-    # 분류는 지형 삼각형 수를 바꾸지 않는다 (스펙 §0)
+    assert r.n_pavement_polys == 1                # road 링 1개 드레이프
+    assert r.n_landcover_polys == 1               # green만 분류
+    # 라우팅은 지형 삼각형 수를 바꾸지 않는다
     plain = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path / "p"), grid=40))
     assert r.n_triangles == plain.n_triangles
     sc = trimesh.load(r.files["obj"])
-    assert isinstance(sc, trimesh.Scene)          # 채색 모드 Scene
+    assert isinstance(sc, trimesh.Scene)
+    assert "ROAD" in sc.geometry                  # 드레이프 도로
+    assert any(n.startswith("TERRAIN_GREEN") for n in sc.geometry)
     doc = ezdxf.readfile(r.files["mesh_dxf"])
     layers = {ly.dxf.name for ly in doc.layers}
-    assert {"TERRAIN_ROAD", "TERRAIN_GREEN", "BUILDING"} <= layers
+    assert {"ROAD", "TERRAIN_GREEN", "BUILDING"} <= layers
+    assert "TERRAIN_ROAD" not in layers           # road는 분류에서 빠짐
 
 
 def test_convert_landcover_off_by_default(synthetic_dem, tmp_path):
@@ -113,3 +118,8 @@ def test_convert_texture_requires_landcover(synthetic_dem, tmp_path):
     opt = Options(out_dir=str(tmp_path), formats=("obj",), texture=True)
     with pytest.raises(ValueError, match="landcover"):
         convert(synthetic_dem, BBOX, opt)
+
+
+def test_convert_pavement_off_by_default(synthetic_dem, tmp_path):
+    r = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path), grid=30))
+    assert r.n_pavement_polys == 0

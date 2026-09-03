@@ -11,6 +11,7 @@ from . import drape as drape_mod
 from . import export as export_mod
 from . import landcover as landcover_mod
 from . import mesh as mesh_mod
+from . import pavement as pavement_mod
 from . import project as project_mod
 from . import source as source_mod
 from . import validate as validate_mod
@@ -50,14 +51,22 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
 
     # 4. 피복·건물·지적 레이어 (선택)
     face_classes = None
+    pavements = []
     if landcover:
+        classify_items = [it for it in landcover
+                          if it.get("class") not in landcover_mod.DRAPED_CLASSES]
         face_classes, n_polys, lwarns = landcover_mod.classify_faces(
-            landcover, mesh, epsg, origin)
+            classify_items, mesh, epsg, origin)
         report.warnings.extend(lwarns)
         report.n_landcover_polys = n_polys
         report.landcover_coverage = float(
             100.0 * (face_classes != "ground").sum() / len(face_classes))
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
+    if landcover:
+        pavements, pwarns = pavement_mod.drape_pavement(
+            landcover, epsg, origin, elev_fn, options.densify_m)
+        report.warnings.extend(pwarns)
+        report.n_pavement_polys = len(pavements)
     bld_results = []
     if buildings:
         bld_results, bwarns = building_mod.extrude_buildings(
@@ -77,7 +86,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     files = export_mod.export_mesh_files(
         mesh, options.out_dir, options.formats,
         buildings=bld_results, cadastre=parcels, face_classes=face_classes,
-        texture=options.texture)
+        texture=options.texture, pavements=pavements)
     contours = []
     if "contour_dxf" in options.formats or "siteplan_dxf" in options.formats:
         contours = contour_mod.extract_contours(
