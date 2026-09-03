@@ -65,6 +65,18 @@ def main():
     # 1e6: 실측 fbx ~3MB — 빈/깨진 fbx(수 KB)를 배제하는 정직한 하한
     checks.append(("fbx 생성", os.path.getsize(r.files["fbx"]) > 1e6))
 
+    tex_out = out + "_tex"
+    os.makedirs(tex_out, exist_ok=True)
+    topt = Options(out_dir=tex_out, grid=200, formats=("obj",), texture=True)
+    tr = convert(dem, BBOX, topt, buildings=buildings, cadastre=cadastre,
+                 landcover=landcover)
+    import trimesh as _tm
+    tsc = _tm.load(tr.files["obj"])
+    tex_geoms = [g for n, g in tsc.geometry.items()
+                 if n.startswith("TERRAIN_")
+                 and getattr(g.visual, "uv", None) is not None]
+    checks.append(("텍스처 obj UV·이미지", len(tex_geoms) >= 4))
+
     print("=" * 60)
     print(f"도심 수용 테스트 — 북촌 (건물 {r.n_buildings}동 · 지적 {r.n_parcels}필지 · "
           f"피복 {r.n_landcover_polys}폴리곤 · 커버리지 {r.landcover_coverage:.1f}%)")
