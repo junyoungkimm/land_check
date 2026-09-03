@@ -332,3 +332,59 @@ def test_fbx_texture_cleanup(tmp_path):
     # fbx만 요청 → obj·mtl·png 잔존 없음(fbx 하나만)
     leftover = [f for f in os.listdir(str(tmp_path)) if f != "terrain.fbx"]
     assert leftover == [], leftover
+
+
+def _pav(cls="road", z=0.1):
+    m = trimesh.Trimesh(vertices=[[0, 0, z], [10, 0, z], [10, 10, z], [0, 10, z]],
+                        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    return {"class": cls, "mesh": m}
+
+
+def test_obj_includes_pavement_geometry(tmp_path):
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",),
+                 face_classes=_fc(m, "green"), pavements=[_pav("road")])
+    sc = trimesh.load(files["obj"])
+    assert "ROAD" in sc.geometry                       # 드레이프 지오메트리
+    assert any(n.startswith("TERRAIN_GREEN") for n in sc.geometry)
+
+
+def test_mesh_dxf_includes_pavement_layer(tmp_path):
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("mesh_dxf",),
+                 face_classes=_fc(m, "green"), pavements=[_pav("road")])
+    doc = ezdxf.readfile(files["mesh_dxf"])
+    layers = {ly.dxf.name: ly for ly in doc.layers}
+    assert "ROAD" in layers
+    assert layers["ROAD"].rgb == (0x4a, 0x4a, 0x4a)   # 스펙 §1 도로색
+    f3d = [e for e in doc.modelspace()
+           if e.dxftype() == "3DFACE" and e.dxf.layer == "ROAD"]
+    assert len(f3d) == 2
+
+
+def test_stl_merges_pavement(tmp_path):
+    m = _small_mesh(); p = _pav("road")
+    files = _emf(m, str(tmp_path), ("stl",), pavements=[p])
+    stl = trimesh.load(files["stl"])
+    assert len(stl.faces) == len(m.faces) + len(p["mesh"].faces)
+
+
+def test_obj_pavement_texture_uv(tmp_path):
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), face_classes=_fc(m, "green"),
+                 pavements=[_pav("road")], texture=True)
+    road = trimesh.load(files["obj"]).geometry["ROAD"]
+    assert getattr(road.visual, "uv", None) is not None
+    assert road.visual.material.image is not None
+
+
+def test_obj_includes_pavement_without_face_classes(tmp_path):
+    """face_classes 없이도 obj에 포장면 포함(stl·mesh_dxf와 대칭) — 리뷰 #1.
+
+    plain 분기는 재질이 없어 재로드 이름이 안 남으므로(sibling 관례) obj 원문의
+    오브젝트 마커로 지오메트리 손실 부재를 확인.
+    """
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), pavements=[_pav("road")])
+    txt = open(files["obj"]).read()
+    assert "o TERRAIN" in txt and "o ROAD" in txt      # 포장면 지오메트리 유지(누락 없음)

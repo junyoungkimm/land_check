@@ -31,6 +31,7 @@ class Report:
     n_buildings_assumed: int = 0   # 높이 정보 없어 기본값 쓴 건물 수
     n_landcover_polys: int = 0     # 수용된 피복 폴리곤 수
     landcover_coverage: float = 0.0  # ground 제외 분류된 삼각형 비율(%)
+    n_pavement_polys: int = 0        # 드레이프 성공 포장면(도로·주차장) 폴리곤 수
 
     @property
     def passed(self) -> bool:

@@ -46,3 +46,8 @@ def test_report_landcover_fields_default():
     r = Report()
     assert r.n_landcover_polys == 0
     assert r.landcover_coverage == 0.0
+
+
+def test_report_has_pavement_field():
+    from terrain_engine.types import Report
+    assert Report().n_pavement_polys == 0

@@ -45,20 +45,21 @@ def main():
     checks.append(("실측 층수 보유(국가건물)", r.n_buildings_assumed < r.n_buildings))
     checks.append(("지적 필지", r.n_parcels > 0))
     checks.append(("피복 폴리곤 수용", r.n_landcover_polys > 0))
-    checks.append(("피복 커버리지 >10%", r.landcover_coverage > 10.0))
+    checks.append(("피복 분류 커버리지(자연계열) >3%", r.landcover_coverage > 3.0))
     checks.append(("6개 파일 생성",
                    set(r.files) == {"obj", "stl", "mesh_dxf", "contour_dxf",
                                     "siteplan_dxf", "fbx"}))
     sc = trimesh.load(r.files["obj"])
     names = set(sc.geometry) if isinstance(sc, trimesh.Scene) else set()
     checks.append(("obj Scene ≥4 지오메트리(스펙 §5)", len(names) >= 4))
-    checks.append(("obj road·green 클래스 존재",
-                   any(n.startswith("TERRAIN_ROAD") for n in names)
+    checks.append(("obj 도로 드레이프 + green 분류 존재",
+                   ("ROAD" in names)
                    and any(n.startswith("TERRAIN_GREEN") for n in names)))
+    checks.append(("포장면 드레이프 수용", r.n_pavement_polys > 0))
     doc = ezdxf.readfile(r.files["mesh_dxf"])
     layers = {ly.dxf.name for ly in doc.layers}
-    checks.append(("mesh_dxf 채색 레이어",
-                   {"TERRAIN_ROAD", "TERRAIN_GROUND", "BUILDING", "CADASTRE"} <= layers))
+    checks.append(("mesh_dxf 레이어(도로 드레이프·지형·건물·지적)",
+                   {"ROAD", "TERRAIN_GROUND", "BUILDING", "CADASTRE"} <= layers))
     sdoc = ezdxf.readfile(r.files["siteplan_dxf"])
     texts = [e for e in sdoc.modelspace() if e.dxftype() == "TEXT"]
     checks.append(("siteplan 지번 라벨", len(texts) > 0))
@@ -79,7 +80,8 @@ def main():
 
     print("=" * 60)
     print(f"도심 수용 테스트 — 북촌 (건물 {r.n_buildings}동 · 지적 {r.n_parcels}필지 · "
-          f"피복 {r.n_landcover_polys}폴리곤 · 커버리지 {r.landcover_coverage:.1f}%)")
+          f"피복 {r.n_landcover_polys}폴리곤 · 포장면 {r.n_pavement_polys}폴리곤 · "
+          f"커버리지 {r.landcover_coverage:.1f}%)")
     print("=" * 60)
     for name, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}")
