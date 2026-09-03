@@ -126,13 +126,19 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavemen
     """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
     pavements = pavements or []
     if face_classes is None:
-        if not buildings:
+        if not buildings and not pavements:
             mesh.export(path)
             return
+        from .landcover import CLASSES              # 지역 import — 포장면 채색용
         sc = trimesh.Scene()
         sc.add_geometry(mesh, geom_name="TERRAIN")
         for i, b in enumerate(buildings):
             sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
+        for cls, pmesh in _merge_pavements(pavements).items():
+            name = cls.upper()                      # ROAD / PARKING — stl·mesh_dxf와 대칭
+            pmesh.visual = (_texture_material(name, cls, pmesh.vertices) if texture
+                            else _material(name, CLASSES[cls]["color"]))
+            sc.add_geometry(pmesh, geom_name=name)
         sc.export(path)
         return
     from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만 필요

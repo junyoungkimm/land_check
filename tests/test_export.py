@@ -376,3 +376,15 @@ def test_obj_pavement_texture_uv(tmp_path):
     road = trimesh.load(files["obj"]).geometry["ROAD"]
     assert getattr(road.visual, "uv", None) is not None
     assert road.visual.material.image is not None
+
+
+def test_obj_includes_pavement_without_face_classes(tmp_path):
+    """face_classes 없이도 obj에 포장면 포함(stl·mesh_dxf와 대칭) — 리뷰 #1.
+
+    plain 분기는 재질이 없어 재로드 이름이 안 남으므로(sibling 관례) obj 원문의
+    오브젝트 마커로 지오메트리 손실 부재를 확인.
+    """
+    m = _small_mesh()
+    files = _emf(m, str(tmp_path), ("obj",), pavements=[_pav("road")])
+    txt = open(files["obj"]).read()
+    assert "o TERRAIN" in txt and "o ROAD" in txt      # 포장면 지오메트리 유지(누락 없음)
