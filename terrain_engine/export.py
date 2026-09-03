@@ -17,6 +17,14 @@ def _new_dxf():
 BUILDING_COLOR = "#f2ede1"   # 채색 모드 건물 웜화이트 (스펙 §1)
 
 
+def _merge_pavements(pavements):
+    """드레이프 면 [{"class","mesh"}] → {cls: 병합 Trimesh}. obj·mesh_dxf 공유."""
+    by_cls = {}
+    for p in pavements:
+        by_cls.setdefault(p["class"], []).append(p["mesh"])
+    return {cls: trimesh.util.concatenate(ms) for cls, ms in by_cls.items()}
+
+
 def _hex_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -37,26 +45,28 @@ def _texture_material(name, cls, vertices):
 
 
 def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
-                      face_classes=None, texture=False):
-    """지형(+선택 건물/지적/피복)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}
+                      face_classes=None, texture=False, pavements=None):
+    """지형(+선택 건물/지적/피복/포장면)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}
 
     face_classes(피복 분류)가 있으면 obj·mesh_dxf가 채색 모드로 출력(스펙 §1).
     texture=True면 obj 채색 모드가 단색 대신 절차적 텍스처 재질을 사용(피복 필요).
+    pavements(드레이프 포장면 [{"class","mesh"}])는 obj·mesh_dxf·stl에 크리스프 면으로 추가.
     """
     buildings = buildings or []
     cadastre = cadastre or []
+    pavements = pavements or []
     files = {}
     if "obj" in formats:
         p = os.path.join(out_dir, "terrain.obj")
-        _export_obj(mesh, buildings, p, face_classes, texture)
+        _export_obj(mesh, buildings, p, face_classes, texture, pavements)
         files["obj"] = p
     if "stl" in formats:
         p = os.path.join(out_dir, "terrain.stl")
-        _export_stl(mesh, buildings, p)
+        _export_stl(mesh, buildings, p, pavements)
         files["stl"] = p
     if "mesh_dxf" in formats:
         p = os.path.join(out_dir, "terrain_mesh.dxf")
-        _export_mesh_dxf(mesh, buildings, cadastre, p, face_classes)
+        _export_mesh_dxf(mesh, buildings, cadastre, p, face_classes, pavements)
         files["mesh_dxf"] = p
     if "fbx" in formats:
         fbx = os.path.join(out_dir, "terrain.fbx")
@@ -67,7 +77,7 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
             # out_dir엔 fbx만 남고 임시물은 디렉터리째 자동 삭제(스펙 §4).
             with tempfile.TemporaryDirectory() as td:
                 tmp_obj = os.path.join(td, "terrain.obj")
-                _export_obj(mesh, buildings, tmp_obj, face_classes, texture)
+                _export_obj(mesh, buildings, tmp_obj, face_classes, texture, pavements)
                 _export_fbx(tmp_obj, fbx)
         files["fbx"] = fbx
     return files
@@ -80,7 +90,8 @@ def _faces_to_3dface(msp, mesh, layer):
         e.dxf.layer = layer
 
 
-def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None):
+def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None, pavements=None):
+    pavements = pavements or []
     doc = _new_dxf()
     msp = doc.modelspace()
     if face_classes is None:
@@ -101,11 +112,19 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None):
     for c in cadastre:
         pl = msp.add_polyline3d(c["drape_3d"])   # varying z → 3D 폴리라인
         pl.dxf.layer = "CADASTRE"
+    if pavements:
+        from .landcover import CLASSES
+        for cls, pmesh in _merge_pavements(pavements).items():
+            name = cls.upper()                    # ROAD / PARKING (드레이프 전용 레이어)
+            layer = doc.layers.add(name)
+            layer.rgb = _hex_rgb(CLASSES[cls]["color"])
+            _faces_to_3dface(msp, pmesh, name)
     doc.saveas(path)
 
 
-def _export_obj(mesh, buildings, path, face_classes=None, texture=False):
-    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처 재질."""
+def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavements=None):
+    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
+    pavements = pavements or []
     if face_classes is None:
         if not buildings:
             mesh.export(path)
@@ -123,6 +142,11 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False):
         sub.visual = (_texture_material(name, cls, sub.vertices) if texture
                       else _material(name, CLASSES[cls]["color"]))
         sc.add_geometry(sub, geom_name=name)
+    for cls, pmesh in _merge_pavements(pavements).items():
+        name = cls.upper()                         # ROAD / PARKING
+        pmesh.visual = (_texture_material(name, cls, pmesh.vertices) if texture
+                        else _material(name, CLASSES[cls]["color"]))
+        sc.add_geometry(pmesh, geom_name=name)
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
         bmesh.visual = _material("BUILDING", BUILDING_COLOR)
@@ -130,13 +154,14 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False):
     sc.export(path)
 
 
-def _export_stl(mesh, buildings, path):
-    """STL은 레이어·그룹 없음 → 지형+건물 병합."""
-    if not buildings:
+def _export_stl(mesh, buildings, path, pavements=None):
+    """STL은 레이어·그룹 없음 → 지형+건물+포장면 병합."""
+    pavements = pavements or []
+    parts = [mesh] + [b["mesh"] for b in buildings] + [p["mesh"] for p in pavements]
+    if len(parts) == 1:
         mesh.export(path)
         return
-    merged = trimesh.util.concatenate([mesh] + [b["mesh"] for b in buildings])
-    merged.export(path)
+    trimesh.util.concatenate(parts).export(path)
 
 
 _BLENDER_FBX_SCRIPT = os.path.join(os.path.dirname(__file__), "blender_fbx.py")
