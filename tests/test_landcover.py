@@ -137,3 +137,11 @@ def test_split_by_class_preserves_faces():
     assert set(subs) == {"road", "ground"}        # parking 등 빈 클래스는 키 없음
     assert sum(len(s.faces) for s in subs.values()) == len(mesh.faces)
     assert len(subs["road"].faces) == int((fc == "road").sum())
+
+
+def test_draped_classes_contract():
+    from terrain_engine.landcover import CLASSES, DRAPED_CLASSES
+    assert DRAPED_CLASSES == ("road", "parking")
+    # 드레이프 클래스도 CLASSES에 색·우선순위가 있어야 함(재질색·레이어색 파생)
+    for c in DRAPED_CLASSES:
+        assert c in CLASSES

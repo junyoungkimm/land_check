@@ -23,6 +23,10 @@ CLASSES = {
     "ground":  {"color": "#d7cbb5", "priority": 99},
 }
 
+# 드레이프 면(overlay)으로 표현하는 인공 포장면 — 삼각형 분류 아님.
+# convert가 이 클래스를 classify_faces 입력에서 빼 pavement로 라우팅(스펙 §2·§4).
+DRAPED_CLASSES = ("road", "parking")
+
 
 def classify_faces(landcover, mesh, epsg, origin):
     """표준 landcover 입력 → 삼각형별 클래스. -> (face_classes, n_polys, warnings)
