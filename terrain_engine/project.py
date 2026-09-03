@@ -50,3 +50,15 @@ def project_xy(lons, lats, epsg, origin):
     X, Y = _to_belt(lons, lats, epsg)
     x0, y0 = origin
     return X - x0, Y - y0
+
+
+def unproject_xy(xs, ys, epsg, origin):
+    """belt 로컬 미터(origin 차감) → 위경도. project_xy의 역.
+
+    드레이프 내부 그리드 정점의 고도 샘플용. -> (lons, lats) numpy 배열
+    """
+    x0, y0 = origin
+    tf = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
+    lons, lats = tf.transform(np.asarray(xs, dtype=np.float64) + x0,
+                              np.asarray(ys, dtype=np.float64) + y0)
+    return np.asarray(lons), np.asarray(lats)

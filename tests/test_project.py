@@ -2,7 +2,7 @@ import pytest
 import math
 import numpy as np
 from pyproj import Geod
-from terrain_engine.project import pick_belt, project_to_local, project_xy
+from terrain_engine.project import pick_belt, project_to_local, project_xy, unproject_xy
 
 
 @pytest.mark.parametrize("lon,expected_epsg", [
@@ -81,3 +81,12 @@ def test_project_xy_origin_offset():
     X1, Y1 = project_xy(lons, lats, 5186, (100.0, 200.0))
     np.testing.assert_allclose(X0 - X1, 100.0)
     np.testing.assert_allclose(Y0 - Y1, 200.0)
+
+
+def test_unproject_xy_roundtrip():
+    epsg, _, _ = pick_belt(127.0)
+    lons = [126.98, 127.0, 127.02]; lats = [37.5, 37.55, 37.6]
+    _, _, origin = project_to_local(np.array(lons), np.array(lats), epsg)
+    xs, ys = project_xy(lons, lats, epsg, origin)
+    lo, la = unproject_xy(xs, ys, epsg, origin)
+    assert np.allclose(lo, lons) and np.allclose(la, lats)
