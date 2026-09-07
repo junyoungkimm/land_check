@@ -128,3 +128,56 @@ def test_drape_no_unreferenced_vertices():
         [{"class": "parking", "rings": [L]}], epsg, origin, _hill, densify_m=5.0)
     m = res[0]["mesh"]
     assert len(np.unique(m.faces)) == len(m.vertices)    # 모든 정점이 면에 참조됨
+
+
+def test_drape_complex_large_polygon_is_fast():
+    """많은 경계정점 + 큰 AABB 폴리곤도 공간인덱스(shapely.prepare)로 빠르게 — 리뷰 #4 성능 가드.
+
+    prepare 없이는 contains가 O(후보점×경계정점)이라 이런 폴리곤 하나에 수 초.
+    실데이터(계림동)엔 정점 수천짜리 도로/주차 폴리곤이 있어 convert가 분 단위로 멈췄음.
+    """
+    import time
+    epsg, _, _ = pick_belt(127.0)
+    lons = np.linspace(126.95, 127.05, 12); lats = np.linspace(37.50, 37.60, 12)
+    LO, LA = np.meshgrid(lons, lats)
+    _, _, origin = project_to_local(LO.ravel(), LA.ravel(), epsg)
+    # 반경 ~500m, 5000정점 원 폴리곤 — 복잡 경계 + 큰 면(큰 후보 그리드)
+    clon, clat = 127.0, 37.55
+    th = np.linspace(0, 2 * np.pi, 5000, endpoint=False)
+    rlat = 0.0045
+    rlon = rlat / math.cos(math.radians(clat))
+    ring = [(clon + rlon * math.cos(a), clat + rlat * math.sin(a)) for a in th]
+    t0 = time.perf_counter()
+    res, warns = drape_pavement([{"class": "parking", "rings": [ring]}],
+                                epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    dt = time.perf_counter() - t0
+    assert len(res) == 1 and warns == []
+    assert dt < 3.0, f"드레이프 {dt:.1f}s — 공간인덱스(prepare) 회귀 의심"
+
+
+def test_drape_clips_to_bbox():
+    """clipbox를 주면 밖으로 뻗은 폴리곤이 잘려 메시가 clipbox 안에 머문다 — 리뷰 #8."""
+    epsg, origin = _frame()
+    # BBOX(~1.4km) 좌우로 크게 넘어가는 긴 스트립
+    big = [(126.90, 37.5490), (127.10, 37.5490),
+           (127.10, 37.5520), (126.90, 37.5520)]
+    cxs, cys = project_xy([BBOX[0], BBOX[2]], [BBOX[1], BBOX[3]], epsg, origin)
+    clipbox = (float(min(cxs)), float(min(cys)), float(max(cxs)), float(max(cys)))
+    res, warns = drape_pavement([{"class": "road", "rings": [big]}], epsg, origin,
+                                lambda lo, la: 50.0, densify_m=10.0, clipbox=clipbox)
+    assert len(res) == 1
+    v = res[0]["mesh"].vertices
+    tol = 1e-3   # 위경도 왕복 수치노이즈(~µm) 여유 — 클립 경계는 사실상 정확
+    assert v[:, 0].min() >= clipbox[0] - tol and v[:, 0].max() <= clipbox[2] + tol
+    assert v[:, 1].min() >= clipbox[1] - tol and v[:, 1].max() <= clipbox[3] + tol
+
+
+def test_drape_skips_polygon_entirely_outside_clipbox():
+    """clipbox 완전 밖 폴리곤은 스킵(+경고) — 리뷰 #8."""
+    epsg, origin = _frame()
+    far = [(127.20, 37.70), (127.21, 37.70), (127.21, 37.71), (127.20, 37.71)]
+    cxs, cys = project_xy([BBOX[0], BBOX[2]], [BBOX[1], BBOX[3]], epsg, origin)
+    clipbox = (float(min(cxs)), float(min(cys)), float(max(cxs)), float(max(cys)))
+    res, warns = drape_pavement([{"class": "road", "rings": [far]}], epsg, origin,
+                                lambda lo, la: 50.0, densify_m=10.0, clipbox=clipbox)
+    assert res == [] and len(warns) == 1

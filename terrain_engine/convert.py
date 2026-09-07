@@ -63,8 +63,10 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
             100.0 * (face_classes != "ground").sum() / len(face_classes))
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     if landcover:
+        clipbox = (float(Xl.min()), float(Yl.min()),   # DEM(bbox) 미터 범위 — 지형 밖 배제(리뷰 #8)
+                   float(Xl.max()), float(Yl.max()))
         pavements, pwarns = pavement_mod.drape_pavement(
-            landcover, epsg, origin, elev_fn, options.densify_m)
+            landcover, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
         report.warnings.extend(pwarns)
         report.n_pavement_polys = len(pavements)
     bld_results = []
