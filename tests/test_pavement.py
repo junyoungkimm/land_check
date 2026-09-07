@@ -128,3 +128,28 @@ def test_drape_no_unreferenced_vertices():
         [{"class": "parking", "rings": [L]}], epsg, origin, _hill, densify_m=5.0)
     m = res[0]["mesh"]
     assert len(np.unique(m.faces)) == len(m.vertices)    # 모든 정점이 면에 참조됨
+
+
+def test_drape_complex_large_polygon_is_fast():
+    """많은 경계정점 + 큰 AABB 폴리곤도 공간인덱스(shapely.prepare)로 빠르게 — 리뷰 #4 성능 가드.
+
+    prepare 없이는 contains가 O(후보점×경계정점)이라 이런 폴리곤 하나에 수 초.
+    실데이터(계림동)엔 정점 수천짜리 도로/주차 폴리곤이 있어 convert가 분 단위로 멈췄음.
+    """
+    import time
+    epsg, _, _ = pick_belt(127.0)
+    lons = np.linspace(126.95, 127.05, 12); lats = np.linspace(37.50, 37.60, 12)
+    LO, LA = np.meshgrid(lons, lats)
+    _, _, origin = project_to_local(LO.ravel(), LA.ravel(), epsg)
+    # 반경 ~500m, 5000정점 원 폴리곤 — 복잡 경계 + 큰 면(큰 후보 그리드)
+    clon, clat = 127.0, 37.55
+    th = np.linspace(0, 2 * np.pi, 5000, endpoint=False)
+    rlat = 0.0045
+    rlon = rlat / math.cos(math.radians(clat))
+    ring = [(clon + rlon * math.cos(a), clat + rlat * math.sin(a)) for a in th]
+    t0 = time.perf_counter()
+    res, warns = drape_pavement([{"class": "parking", "rings": [ring]}],
+                                epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    dt = time.perf_counter() - t0
+    assert len(res) == 1 and warns == []
+    assert dt < 3.0, f"드레이프 {dt:.1f}s — 공간인덱스(prepare) 회귀 의심"

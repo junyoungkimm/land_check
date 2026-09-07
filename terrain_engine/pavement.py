@@ -48,6 +48,9 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset):
         dropped = sum(g.area for g in parts[1:])
         if dropped >= 1.0:                     # 무경고 폐기 금지(리뷰): 데이터 품질 신호
             note = f"buffer(0) 다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
+    # 공간 인덱스 준비 — 아래 대량 point-in-polygon(내부그리드·중심점 필터)을
+    # O(후보점×경계정점)에서 인덱스 질의로. 정점 수천짜리 실데이터 폴리곤 필수(리뷰 #4).
+    shapely.prepare(poly)
     # 경계 densify(위경도) → 미터 + 고도
     blon, blat = densify_ring_ll(ring, epsg, origin, densify_m)
     bx, by = project_xy(blon, blat, epsg, origin)
