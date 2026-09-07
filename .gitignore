@@ -7,7 +7,7 @@ __pycache__/
 poc/out*/
 
 # 다운로드한 국가 원본 데이터 (대용량 — data/README.md 참조)
-data/
+data/*
 !data/README.md
 
 # git worktrees
