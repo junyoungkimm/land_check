@@ -34,6 +34,14 @@ def _area2d(m):
                         - (v[:, 2, 0] - v[:, 0, 0]) * (v[:, 1, 1] - v[:, 0, 1])).sum() / 2)
 
 
+def test_drape_sidewalk_routes_to_drape():
+    """sidewalk도 DRAPED — 도로처럼 크리스프 드레이프 면(NGII 보도 대비 스캐폴딩)."""
+    epsg, origin = _frame()
+    res, warns = drape_pavement(
+        [{"class": "sidewalk", "rings": [STRIP]}], epsg, origin, _hill, densify_m=5.0)
+    assert len(res) == 1 and res[0]["class"] == "sidewalk"
+
+
 def test_drape_conforms_to_curved_terrain():
     """언덕 위 넓은 면 → Delaunay 순응(3D/2D≈1). earcut 긴 스팬 회귀 차단."""
     epsg, origin = _frame()

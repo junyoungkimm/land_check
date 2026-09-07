@@ -15,17 +15,19 @@ _BOUNDARY_EPS_M = 0.1
 
 # v1 고정 클래스 (스펙 §1) — priority 낮을수록 겹침에서 이김. ground는 미분류 기본값.
 CLASSES = {
-    "road":    {"color": "#4a4a4a", "priority": 0},
-    "parking": {"color": "#8a8a8a", "priority": 1},
-    "water":   {"color": "#42a5f5", "priority": 2},
-    "green":   {"color": "#66bb6a", "priority": 3},
-    "forest":  {"color": "#2e7d32", "priority": 4},
-    "ground":  {"color": "#bdbab2", "priority": 99},   # 밝은 콘크리트(도심 포장) — 흙색 #d7cbb5에서 조정(후보4종 계림동 비교)
+    "road":     {"color": "#4a4a4a", "priority": 0},
+    "parking":  {"color": "#8a8a8a", "priority": 1},
+    "water":    {"color": "#42a5f5", "priority": 2},
+    "green":    {"color": "#66bb6a", "priority": 3},
+    "forest":   {"color": "#2e7d32", "priority": 4},
+    "sidewalk": {"color": "#b5b1a8", "priority": -1},  # 보도(밝은 회색) — NGII A0033320. 드레이프 전용.
+    "ground":   {"color": "#bdbab2", "priority": 99},  # 밝은 콘크리트(도심 포장) — 흙색 #d7cbb5에서 조정(후보4종 계림동 비교)
 }
 
 # 드레이프 면(overlay)으로 표현하는 인공 포장면 — 삼각형 분류 아님.
 # convert가 이 클래스를 classify_faces 입력에서 빼 pavement로 라우팅(스펙 §2·§4).
-DRAPED_CLASSES = ("road", "parking")
+# sidewalk는 NGII 보도 대비 선행 등록 — 실데이터는 sources/ngii_sidewalk 어댑터로 유입.
+DRAPED_CLASSES = ("road", "parking", "sidewalk")
 
 
 def prepare_ring_polygon(ring, epsg, origin):

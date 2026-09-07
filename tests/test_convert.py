@@ -104,6 +104,19 @@ def test_convert_with_landcover(synthetic_dem, tmp_path):
     assert any(n.startswith("TERRAIN_GREEN") for n in sc.geometry)
 
 
+def test_convert_sidewalk_end_to_end(synthetic_dem, tmp_path):
+    """sidewalk가 convert 라우팅→드레이프→export 전체를 통과해 SIDEWALK 지오메트리로 나온다."""
+    opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,
+                  formats=("obj", "mesh_dxf"))
+    sidewalk = [{"class": "sidewalk",
+                 "rings": [[(126.9800, 37.5450), (126.9880, 37.5450),
+                            (126.9880, 37.5560), (126.9800, 37.5560)]]}]
+    r = convert(synthetic_dem, BBOX, opt, landcover=sidewalk)
+    assert r.n_pavement_polys == 1                 # 드레이프로 라우팅됨
+    sc = trimesh.load(r.files["obj"])
+    assert "SIDEWALK" in sc.geometry               # 크리스프 드레이프 면
+
+
 def test_convert_landcover_skips_non_dict_items(synthetic_dem, tmp_path):
     """피복 리스트에 dict 아닌 항목이 섞여도 convert 중단 없이 스킵+경고(격리 철학) — A4."""
     opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,

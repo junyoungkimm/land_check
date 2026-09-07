@@ -142,7 +142,14 @@ def test_split_by_class_preserves_faces():
 
 def test_draped_classes_contract():
     from terrain_engine.landcover import CLASSES, DRAPED_CLASSES
-    assert DRAPED_CLASSES == ("road", "parking")
+    assert DRAPED_CLASSES == ("road", "parking", "sidewalk")
     # 드레이프 클래스도 CLASSES에 색·우선순위가 있어야 함(재질색·레이어색 파생)
     for c in DRAPED_CLASSES:
         assert c in CLASSES
+
+
+def test_sidewalk_class_registered():
+    """sidewalk = NGII 보도(A0033320) 대비 스캐폴딩 — DRAPED·밝은 회색(#b5b1a8)."""
+    from terrain_engine.landcover import CLASSES, DRAPED_CLASSES
+    assert CLASSES["sidewalk"]["color"] == "#b5b1a8"
+    assert "sidewalk" in DRAPED_CLASSES

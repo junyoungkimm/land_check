@@ -126,6 +126,35 @@ def test_parse_vworld_landcover():
     assert parse_vworld_landcover([], "road") == []   # 빈 결과는 빈 리스트
 
 
+from terrain_engine.sources.ngii_sidewalk import (
+    load_ngii_sidewalk, parse_ngii_sidewalk)
+
+
+def test_parse_ngii_sidewalk():
+    """NGII 보도 features → 표준 landcover(class=sidewalk). Polygon/MultiPolygon 외곽 링만."""
+    feats = [
+        {"geometry": {"type": "Polygon",
+                      "coordinates": [[[126.98, 37.55], [126.981, 37.55],
+                                       [126.981, 37.551], [126.98, 37.55]]]}},
+        {"geometry": {"type": "MultiPolygon",
+                      "coordinates": [[[[126.99, 37.56], [126.991, 37.56],
+                                        [126.991, 37.561], [126.99, 37.56]]]]}},
+        {"geometry": {"type": "LineString",           # 폴리곤 아님 → 제외
+                      "coordinates": [[126.98, 37.55], [126.981, 37.551]]}},
+    ]
+    lc = parse_ngii_sidewalk(feats)
+    assert len(lc) == 1 and lc[0]["class"] == "sidewalk"
+    assert len(lc[0]["rings"]) == 2                    # Polygon 1 + MultiPolygon 파트 1
+    assert lc[0]["rings"][0][0] == (126.98, 37.55)
+    assert parse_ngii_sidewalk([]) == []               # 빈 결과는 빈 리스트
+
+
+def test_load_ngii_sidewalk_is_stub():
+    """파일 리더는 실데이터 도착 전까지 명시적 스텁(무언 실패 금지)."""
+    with pytest.raises(NotImplementedError):
+        load_ngii_sidewalk("nonexistent.shp")
+
+
 def test_derive_landcover_from_cadastre():
     """표준 cadastre 리스트([{"boundary","jibun"}]) 재활용 — 지목 파생(스펙 §2)."""
     cad = [

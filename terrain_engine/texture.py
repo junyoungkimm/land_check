@@ -11,12 +11,13 @@ from .landcover import CLASSES
 # 클래스별 파라미터 (scale, var, seed) — 한 곳에서 정의해 landcover.CLASSES 확장 시
 # 여기만 맞추면 됨. scale=얼룩 주파수(작을수록 큰 얼룩), var=명도 대비 0..1, seed=패턴 시드.
 _CLASS_PARAMS = {
-    "road":    (3.0, 0.18, 11),
-    "parking": (3.0, 0.20, 22),
-    "water":   (8.0, 0.30, 33),
-    "green":   (14.0, 0.45, 44),
-    "forest":  (20.0, 0.55, 55),
-    "ground":  (8.0, 0.35, 66),
+    "road":     (3.0, 0.18, 11),
+    "parking":  (3.0, 0.20, 22),
+    "water":    (8.0, 0.30, 33),
+    "green":    (14.0, 0.45, 44),
+    "forest":   (20.0, 0.55, 55),
+    "sidewalk": (3.0, 0.16, 77),   # 보도 포장(밝은 회색) — 도로와 비슷하나 대비 약하게·별 시드
+    "ground":   (8.0, 0.35, 66),
 }
 _TILE_M = 6.0
 _SIZE = 512
