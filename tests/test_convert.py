@@ -1,6 +1,7 @@
 import os
 
 import ezdxf
+import numpy as np
 import pytest
 import trimesh
 from terrain_engine import BBoxOutsideDemError, Options, Report, convert
@@ -148,3 +149,24 @@ def test_convert_texture_requires_landcover(synthetic_dem, tmp_path):
 def test_convert_pavement_off_by_default(synthetic_dem, tmp_path):
     r = convert(synthetic_dem, BBOX, Options(out_dir=str(tmp_path), grid=30))
     assert r.n_pavement_polys == 0
+
+
+def test_convert_roads_produce_markings(tmp_path):
+    """roads= 주면 마킹이 pavements로 합류해 obj에 MARKING_* 생성·Report 카운트."""
+    import rasterio
+    from rasterio.transform import from_bounds
+    bbox = (126.986, 37.5500, 126.990, 37.5520)
+    dem = str(tmp_path / "dem.tif")
+    Z = np.full((40, 40), 50.0, dtype="float32")
+    tr = from_bounds(*bbox, 40, 40)
+    with rasterio.open(dem, "w", driver="GTiff", height=40, width=40, count=1,
+                       dtype="float32", crs="EPSG:4326", transform=tr) as ds:
+        ds.write(Z, 1)
+    roads = [{"centerline": [(126.9865, 37.5510), (126.9895, 37.5510)],
+              "lanes": 4, "width": 25.6, "median": False}]
+    opt = Options(out_dir=str(tmp_path / "out"), grid=40, formats=("obj",))
+    r = convert(dem, bbox, opt, roads=roads)
+    assert r.n_marking_polys > 0
+    import trimesh
+    sc = trimesh.load(r.files["obj"])
+    assert any(n.startswith("MARKING_") for n in sc.geometry)
