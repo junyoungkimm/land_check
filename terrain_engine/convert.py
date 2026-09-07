@@ -52,7 +52,12 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     # 4. 피복·건물·지적 레이어 (선택)
     face_classes = None
     pavements = []
+    elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     if landcover:
+        # 라우팅은 여기 한 곳에서 결정(리뷰 #6): DRAPED(road·parking)는 드레이프 면,
+        # 나머지는 삼각형 분류(스펙 §2·§4). drape_pavement엔 draped만 넘긴다.
+        draped = [it for it in landcover
+                  if it.get("class") in landcover_mod.DRAPED_CLASSES]
         classify_items = [it for it in landcover
                           if it.get("class") not in landcover_mod.DRAPED_CLASSES]
         face_classes, n_polys, lwarns = landcover_mod.classify_faces(
@@ -61,12 +66,10 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         report.n_landcover_polys = n_polys
         report.landcover_coverage = float(
             100.0 * (face_classes != "ground").sum() / len(face_classes))
-    elev_fn = drape_mod.make_elevation_fn(bbox, Z)
-    if landcover:
         clipbox = (float(Xl.min()), float(Yl.min()),   # DEM(bbox) 미터 범위 — 지형 밖 배제(리뷰 #8)
                    float(Xl.max()), float(Yl.max()))
         pavements, pwarns = pavement_mod.drape_pavement(
-            landcover, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
+            draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
         report.warnings.extend(pwarns)
         report.n_pavement_polys = len(pavements)
     bld_results = []

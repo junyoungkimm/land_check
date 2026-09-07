@@ -8,10 +8,10 @@ import numpy as np
 import shapely
 import trimesh
 from scipy.spatial import Delaunay
-from shapely.geometry import MultiPoint, Polygon, box
+from shapely.geometry import box
 
 from .drape import densify_ring_ll
-from .landcover import DRAPED_CLASSES
+from .landcover import DRAPED_CLASSES, prepare_ring_polygon
 from .project import project_xy, unproject_xy
 
 DRAPE_OFFSET_M = 0.15   # 지형 위 미세 들어올림 — z-fighting 방지(스펙 §2)
@@ -29,19 +29,11 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset, clipbox=None):
     성공: (mesh, None) 또는 (mesh, 비치명경고). 스킵: (None, 사유).
     clipbox=(minx,miny,maxx,maxy) 미터: 주면 폴리곤을 DEM(bbox) 범위로 클립(지형 밖 배제).
     """
-    lons = [p[0] for p in ring]; lats = [p[1] for p in ring]
-    if len(ring) < 3:
-        return None, "링 <3점"
-    if not (np.all(np.isfinite(lons)) and np.all(np.isfinite(lats))):
-        return None, "좌표 비정상"
-    if MultiPoint(ring).convex_hull.area == 0:
-        return None, "퇴화 링(면적 0)"
-    xs, ys = project_xy(lons, lats, epsg, origin)
-    poly = Polygon(zip(xs, ys))
-    if not poly.is_valid:
-        poly = poly.buffer(0)
-    if poly.is_empty or poly.area < 1.0:
-        return None, "무효/면적<1㎡"
+    poly, reason = prepare_ring_polygon(ring, epsg, origin)   # 공유 헬퍼(리뷰 #5)
+    if poly is None:
+        return None, reason
+    if poly.area < 1.0:
+        return None, "면적<1㎡"
     note = None
     if poly.geom_type != "Polygon":            # buffer(0) → MultiPolygon: 최대 파트만 사용
         parts = sorted(poly.geoms, key=lambda g: g.area, reverse=True)

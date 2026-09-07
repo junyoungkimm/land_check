@@ -28,6 +28,32 @@ CLASSES = {
 DRAPED_CLASSES = ("road", "parking")
 
 
+def prepare_ring_polygon(ring, epsg, origin):
+    """위경도 링 → 미터 좌표 shapely Polygon. -> (poly, None) 성공 / (None, 사유) 스킵.
+
+    classify_faces·pavement._conform_mesh 공유(리뷰 #5). <3점·비정상좌표·퇴화(면적0)·
+    복구실패를 걸러 유효 Polygon(미터)을 반환. 자기교차 나비형은 buffer(0)로 복구하며
+    이때 MultiPolygon일 수 있으니 파트 선택은 호출자 몫(용도별로 다름).
+    """
+    if len(ring) < 3:
+        return None, "링 <3점"
+    lons = [p[0] for p in ring]
+    lats = [p[1] for p in ring]
+    if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
+        return None, "좌표 비정상"
+    # 투영 전 위경도 공간에서 convex hull 면적 체크 — 일직선 퇴화 링만 걸러낸다
+    # (자기교차 나비형은 hull>0 → 투영 후 buffer(0) 복구 경로로).
+    if MultiPoint(ring).convex_hull.area == 0:
+        return None, "퇴화 링(면적 0)"
+    xs, ys = project_xy(lons, lats, epsg, origin)
+    poly = Polygon(zip(xs, ys))
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    if poly.is_empty:
+        return None, "폴리곤 복구 실패"
+    return poly, None
+
+
 def classify_faces(landcover, mesh, epsg, origin):
     """표준 landcover 입력 → 삼각형별 클래스. -> (face_classes, n_polys, warnings)
 
@@ -46,25 +72,9 @@ def classify_faces(landcover, mesh, epsg, origin):
             continue
         for ring in item.get("rings") or []:
             try:
-                if len(ring) < 3:
-                    warnings.append(f"피복({cls}) 링 <3점 — 스킵")
-                    continue
-                lons = [p[0] for p in ring]
-                lats = [p[1] for p in ring]
-                if not np.all(np.isfinite(lons)) or not np.all(np.isfinite(lats)):
-                    warnings.append(f"피복({cls}) 좌표 비정상 — 스킵")
-                    continue
-                # 투영 전 위경도 공간에서 convex hull 면적 체크 — 일직선 퇴화 링만
-                # 걸러낸다 (자기교차 나비형은 hull>0 → 투영 후 buffer(0) 복구 경로로)
-                if MultiPoint(ring).convex_hull.area == 0:
-                    warnings.append(f"피복({cls}) 퇴화 링(면적 0) — 스킵")
-                    continue
-                xs, ys = project_xy(lons, lats, epsg, origin)
-                poly = Polygon(zip(xs, ys))
-                if not poly.is_valid:
-                    poly = poly.buffer(0)
-                if poly.is_empty:
-                    warnings.append(f"피복({cls}) 폴리곤 복구 실패 — 스킵")
+                poly, reason = prepare_ring_polygon(ring, epsg, origin)
+                if poly is None:
+                    warnings.append(f"피복({cls}) {reason} — 스킵")
                     continue
                 polys.append(poly)
                 prios.append(CLASSES[cls]["priority"])

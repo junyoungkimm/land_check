@@ -230,9 +230,6 @@ def _export_stl(mesh, buildings, path, pavements=None):
     """STL은 레이어·그룹 없음 → 지형+건물+포장면 병합."""
     pavements = pavements or []
     parts = [mesh] + [b["mesh"] for b in buildings] + [p["mesh"] for p in pavements]
-    if len(parts) == 1:
-        mesh.export(path)
-        return
     trimesh.util.concatenate(parts).export(path)
 
 
