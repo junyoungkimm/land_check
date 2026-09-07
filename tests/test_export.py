@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 
 import ezdxf
 import numpy as np
@@ -416,3 +417,35 @@ def test_skp_includes_pavement(tmp_path):
     model = openskp.SkpFile.open(files["skp"]).parse()
     names = {d.name for d in model.definitions.values()}
     assert "ROAD" in names and any(n.startswith("TERRAIN_GREEN") for n in names)
+
+
+def test_skp_plain_and_buildings(tmp_path):
+    openskp = pytest.importorskip("openskp")
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    box = trimesh.creation.box(extents=(2, 2, 6))
+    files = export_mesh_files(mesh, str(tmp_path), ("skp",),
+                              buildings=[{"mesh": box}])
+    assert os.path.getsize(files["skp"]) > 0
+    model = openskp.SkpFile.open(files["skp"]).parse()   # plain: TERRAIN + BUILDING
+    names = {d.name for d in model.definitions.values()}
+    assert names >= {"TERRAIN", "BUILDING"}
+
+
+def test_skp_not_requested_no_file(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj",))
+    assert "skp" not in files
+    assert not os.path.exists(os.path.join(str(tmp_path), "terrain.skp"))
+
+
+def test_skp_missing_openskp_clear_error(tmp_path, monkeypatch):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    monkeypatch.setitem(sys.modules, "openskp", None)   # 임포트 실패 유도
+    with pytest.raises(ImportError, match="pip install openskp"):
+        export_mesh_files(mesh, str(tmp_path), ("skp",))
