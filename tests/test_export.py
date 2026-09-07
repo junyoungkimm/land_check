@@ -466,3 +466,52 @@ def test_skp_missing_openskp_clear_error(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "openskp", None)   # 임포트 실패 유도
     with pytest.raises(ImportError, match="pip install openskp"):
         export_mesh_files(mesh, str(tmp_path), ("skp",))
+
+
+from terrain_engine.export import _export_mesh_dxf, _export_obj
+
+
+def _flat_ribbon(z=50.17):
+    m = trimesh.creation.box(extents=(4.0, 0.15, 0.001))
+    m.apply_translation((2.0, 0.0, z))
+    return m
+
+
+def test_export_obj_marking_geometry_named(tmp_path):
+    """마킹 pavement(class=marking_white)가 obj에 MARKING_WHITE 지오메트리로.
+
+    plain 분기(face_classes=None)는 TERRAIN에 재질이 없어 trimesh 재로드가
+    지오메트리 이름을 뭉갠다(sibling test_obj_includes_pavement_without_face_classes와
+    동일 관례) → 원문 오브젝트 마커 + MTL 재질명으로 마킹 지오메트리 존재를 확인.
+    """
+    mesh = trimesh.creation.box(extents=(20, 20, 1))
+    pavements = [{"class": "marking_white", "mesh": _flat_ribbon()}]
+    p = str(tmp_path / "t.obj")
+    _export_obj(mesh, [], p, face_classes=None, texture=False, pavements=pavements)
+    txt = open(p).read()
+    assert "o MARKING_WHITE" in txt                # 마킹 지오메트리 유지(KeyError 없이)
+    mtl = "".join(open(os.path.join(str(tmp_path), f)).read()
+                  for f in os.listdir(str(tmp_path)) if f.endswith(".mtl"))
+    assert "MARKING_WHITE" in mtl                  # 단색 폴백 재질 생성
+
+
+def test_export_obj_marking_solid_in_texture_mode(tmp_path):
+    """텍스처 모드에서도 마킹은 단색(_texture_material=make_texture KeyError 회피)."""
+    mesh = trimesh.creation.box(extents=(20, 20, 1))
+    fc = np.array(["ground"] * len(mesh.faces))
+    pavements = [{"class": "marking_yellow", "mesh": _flat_ribbon()}]
+    p = str(tmp_path / "t.obj")
+    _export_obj(mesh, [], p, face_classes=fc, texture=True, pavements=pavements)  # 예외 없이
+    sc = trimesh.load(p)
+    assert "MARKING_YELLOW" in set(sc.geometry)
+
+
+def test_export_mesh_dxf_marking_layer(tmp_path):
+    """mesh_dxf에 MARKING_WHITE 레이어."""
+    import ezdxf
+    mesh = trimesh.creation.box(extents=(20, 20, 1))
+    pavements = [{"class": "marking_white", "mesh": _flat_ribbon()}]
+    p = str(tmp_path / "t.dxf")
+    _export_mesh_dxf(mesh, [], [], p, face_classes=None, pavements=pavements)
+    doc = ezdxf.readfile(p)
+    assert "MARKING_WHITE" in {ly.dxf.name for ly in doc.layers}
