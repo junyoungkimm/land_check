@@ -153,3 +153,31 @@ def test_drape_complex_large_polygon_is_fast():
     dt = time.perf_counter() - t0
     assert len(res) == 1 and warns == []
     assert dt < 3.0, f"드레이프 {dt:.1f}s — 공간인덱스(prepare) 회귀 의심"
+
+
+def test_drape_clips_to_bbox():
+    """clipbox를 주면 밖으로 뻗은 폴리곤이 잘려 메시가 clipbox 안에 머문다 — 리뷰 #8."""
+    epsg, origin = _frame()
+    # BBOX(~1.4km) 좌우로 크게 넘어가는 긴 스트립
+    big = [(126.90, 37.5490), (127.10, 37.5490),
+           (127.10, 37.5520), (126.90, 37.5520)]
+    cxs, cys = project_xy([BBOX[0], BBOX[2]], [BBOX[1], BBOX[3]], epsg, origin)
+    clipbox = (float(min(cxs)), float(min(cys)), float(max(cxs)), float(max(cys)))
+    res, warns = drape_pavement([{"class": "road", "rings": [big]}], epsg, origin,
+                                lambda lo, la: 50.0, densify_m=10.0, clipbox=clipbox)
+    assert len(res) == 1
+    v = res[0]["mesh"].vertices
+    tol = 1e-3   # 위경도 왕복 수치노이즈(~µm) 여유 — 클립 경계는 사실상 정확
+    assert v[:, 0].min() >= clipbox[0] - tol and v[:, 0].max() <= clipbox[2] + tol
+    assert v[:, 1].min() >= clipbox[1] - tol and v[:, 1].max() <= clipbox[3] + tol
+
+
+def test_drape_skips_polygon_entirely_outside_clipbox():
+    """clipbox 완전 밖 폴리곤은 스킵(+경고) — 리뷰 #8."""
+    epsg, origin = _frame()
+    far = [(127.20, 37.70), (127.21, 37.70), (127.21, 37.71), (127.20, 37.71)]
+    cxs, cys = project_xy([BBOX[0], BBOX[2]], [BBOX[1], BBOX[3]], epsg, origin)
+    clipbox = (float(min(cxs)), float(min(cys)), float(max(cxs)), float(max(cys)))
+    res, warns = drape_pavement([{"class": "road", "rings": [far]}], epsg, origin,
+                                lambda lo, la: 50.0, densify_m=10.0, clipbox=clipbox)
+    assert res == [] and len(warns) == 1
