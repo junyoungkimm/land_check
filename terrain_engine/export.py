@@ -18,11 +18,70 @@ BUILDING_COLOR = "#f2ede1"   # 채색 모드 건물 웜화이트 (스펙 §1)
 
 
 def _merge_pavements(pavements):
-    """드레이프 면 [{"class","mesh"}] → {cls: 병합 Trimesh}. obj·mesh_dxf 공유."""
+    """드레이프 면 [{"class","mesh"}] → {cls: 병합 Trimesh}. obj·mesh_dxf·skp 공유."""
     by_cls = {}
     for p in pavements:
         by_cls.setdefault(p["class"], []).append(p["mesh"])
     return {cls: trimesh.util.concatenate(ms) for cls, ms in by_cls.items()}
+
+
+# SketchUp 내부 단위=인치(skp 스펙 Task1 실증) — 미터 좌표에 곱해서 저장한다.
+_SKP_SCALE = 39.3701
+
+
+def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
+    """SketchUp .skp — obj Scene과 동일 구조(클래스별 컴포넌트+재질). 스펙 2026-09-02.
+
+    openskp는 지연 임포트: 다른 포맷 사용자는 미설치와 무관하게 동작.
+    OpenSKP 제약(Task1 실증): add_material 전부 → add_component_definition(면 포함)
+    전부 → add_instance 전부 3단계 순서. 인터리브 시 SkpWriteError.
+    퇴화 면 방어(Task2 실증): 면적≈0 슬리버는 평면성 오판으로 SkpWriteError → 무손실 스킵.
+    -> 스킵한 퇴화 면 수.
+    """
+    try:
+        from openskp import SkpWriteError, create
+    except ImportError as e:
+        raise ImportError(
+            "skp 내보내기에는 openskp 필요 — pip install openskp") from e
+    pavements = pavements or []
+    builder = create()
+
+    groups = []  # [(name, sub_mesh, rgb_or_None)] — 순서 고정
+    if face_classes is None:
+        groups.append(("TERRAIN", mesh, None))
+    else:
+        from .landcover import CLASSES, split_by_class  # 지역 import — obj와 동일
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            groups.append((f"TERRAIN_{cls.upper()}", sub,
+                           _hex_rgb(CLASSES[cls]["color"])))
+    if pavements:                                   # 드레이프 도로·주차 — ROAD/PARKING
+        from .landcover import CLASSES
+        for cls, pmesh in _merge_pavements(pavements).items():
+            groups.append((cls.upper(), pmesh, _hex_rgb(CLASSES[cls]["color"])))
+    if buildings:
+        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
+        groups.append(("BUILDING", bmesh,
+                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+
+    mats = {name: (builder.add_material(name, rgb) if rgb is not None else None)
+            for name, _sub, rgb in groups}
+    comps = {}
+    n_skip = 0
+    for name, sub, _rgb in groups:
+        mat = mats[name]
+        with builder.add_component_definition(name) as comp:
+            for tri in sub.faces:
+                pts = [tuple(sub.vertices[i] * _SKP_SCALE) for i in tri]
+                try:
+                    comp.add_face(pts, material=mat) if mat is not None \
+                        else comp.add_face(pts)
+                except SkpWriteError:
+                    n_skip += 1                     # 퇴화(슬리버) 삼각형 — 무손실 스킵
+        comps[name] = comp
+    for name, _sub, _rgb in groups:
+        builder.add_instance(comps[name], translation=(0, 0, 0))
+    builder.save(path)
+    return n_skip
 
 
 def _hex_rgb(h):
@@ -45,12 +104,13 @@ def _texture_material(name, cls, vertices):
 
 
 def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
-                      face_classes=None, texture=False, pavements=None):
+                      face_classes=None, texture=False, pavements=None, warnings=None):
     """지형(+선택 건물/지적/피복/포장면)을 formats 3D 포맷으로 저장. -> {"obj": path, ...}
 
     face_classes(피복 분류)가 있으면 obj·mesh_dxf가 채색 모드로 출력(스펙 §1).
     texture=True면 obj 채색 모드가 단색 대신 절차적 텍스처 재질을 사용(피복 필요).
-    pavements(드레이프 포장면 [{"class","mesh"}])는 obj·mesh_dxf·stl에 크리스프 면으로 추가.
+    pavements(드레이프 포장면 [{"class","mesh"}])는 obj·mesh_dxf·stl·skp에 크리스프 면으로 추가.
+    warnings(list) 주면 skp 퇴화 면 스킵 등 비치명 경고를 append.
     """
     buildings = buildings or []
     cadastre = cadastre or []
@@ -68,6 +128,12 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         p = os.path.join(out_dir, "terrain_mesh.dxf")
         _export_mesh_dxf(mesh, buildings, cadastre, p, face_classes, pavements)
         files["mesh_dxf"] = p
+    if "skp" in formats:
+        p = os.path.join(out_dir, "terrain.skp")
+        n_skip = _export_skp(mesh, buildings, p, face_classes, pavements)
+        if n_skip and warnings is not None:
+            warnings.append(f"skp: 퇴화 면 {n_skip}개 스킵(평면성 오판 — 무손실)")
+        files["skp"] = p
     if "fbx" in formats:
         fbx = os.path.join(out_dir, "terrain.fbx")
         if "obj" in formats:
