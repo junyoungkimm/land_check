@@ -209,3 +209,21 @@ def test_drape_skips_polygon_entirely_outside_clipbox():
     res, warns = drape_pavement([{"class": "road", "rings": [far]}], epsg, origin,
                                 lambda lo, la: 50.0, densify_m=10.0, clipbox=clipbox)
     assert res == [] and len(warns) == 1
+
+
+def test_conform_ring_to_terrain_min_area_lets_thin_ribbon_through():
+    """공유 헬퍼: min_area를 낮추면 <1㎡ 얇은 리본도 순응 면 생성(마킹용)."""
+    from terrain_engine.pavement import conform_ring_to_terrain, DRAPE_OFFSET_M
+    from terrain_engine.project import unproject_xy
+    epsg, origin = _frame()
+    # 미터공간 0.15m×4m 리본 → 위경도 링
+    corners_m = [(0.0, 0.0), (4.0, 0.0), (4.0, 0.15), (0.0, 0.15), (0.0, 0.0)]
+    lo, la = unproject_xy(np.array([c[0] for c in corners_m]),
+                          np.array([c[1] for c in corners_m]), epsg, origin)
+    ring = list(zip(lo, la))
+    m_default, _ = conform_ring_to_terrain(ring, epsg, origin, lambda a, b: 50.0,
+                                           5.0, DRAPE_OFFSET_M)          # min_area 기본 1.0
+    m_small, _ = conform_ring_to_terrain(ring, epsg, origin, lambda a, b: 50.0,
+                                         5.0, DRAPE_OFFSET_M, min_area=0.02)
+    assert m_default is None            # 0.6㎡ < 1.0 → 기존 가드가 스킵
+    assert m_small is not None          # min_area 낮추면 통과

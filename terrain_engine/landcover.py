@@ -33,7 +33,7 @@ DRAPED_CLASSES = ("road", "parking", "sidewalk")
 def prepare_ring_polygon(ring, epsg, origin):
     """위경도 링 → 미터 좌표 shapely Polygon. -> (poly, None) 성공 / (None, 사유) 스킵.
 
-    classify_faces·pavement._conform_mesh 공유(리뷰 #5). <3점·비정상좌표·퇴화(면적0)·
+    classify_faces·pavement.conform_ring_to_terrain 공유(리뷰 #5). <3점·비정상좌표·퇴화(면적0)·
     복구실패를 걸러 유효 Polygon(미터)을 반환. 자기교차 나비형은 buffer(0)로 복구하며
     이때 MultiPolygon일 수 있으니 파트 선택은 호출자 몫(용도별로 다름).
     """
