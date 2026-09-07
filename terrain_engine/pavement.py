@@ -23,6 +23,25 @@ def _sample_z(lons, lats, elev_fn, offset):
                      for lo, la in zip(np.atleast_1d(lons), np.atleast_1d(lats))])
 
 
+def _prune_slivers(P2, faces, densify_m):
+    """근공선 퇴화 슬리버('길고 + 얇은' 삼각형)만 배제 — 정상적인 긴 삼각형은 보존.
+
+    scipy Delaunay는 매우 길고 평평한 경계에서 (수치적으로 co-circular) 중간 경계점을
+    건너뛰어 잇는, 면적이 거의 0인 얇은 삼각형을 만들어 뜸/관통을 낸다. 최장변만으로
+    걸러내면 폴리곤을 정상적으로 가로지르는 긴(두꺼운) 삼각형까지 떨궈 국소 구멍/빈 면이
+    날 수 있으므로(리뷰 #3), 최단 고도(=2·면적/최장변)까지 함께 봐 '길고 얇은' 것만 없앤다.
+    """
+    if len(faces) == 0:
+        return faces
+    fv = P2[faces]
+    Lmax = np.linalg.norm(fv[:, [0, 1, 2]] - fv[:, [1, 2, 0]], axis=2).max(axis=1)
+    e0, e1 = fv[:, 1] - fv[:, 0], fv[:, 2] - fv[:, 0]
+    area2 = np.abs(e0[:, 0] * e1[:, 1] - e0[:, 1] * e1[:, 0])   # = 2·면적
+    height = np.divide(area2, Lmax, out=np.full_like(area2, np.inf), where=Lmax > 0)
+    sliver = (Lmax > 4 * densify_m) & (height < 0.5 * densify_m)  # 길고 얇음(면적≈0)
+    return faces[~sliver]
+
+
 def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset, clipbox=None):
     """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
 
@@ -85,12 +104,8 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset, clipbox=None):
     faces = d.simplices[shapely.contains(poly, shapely.points(cent))]
     if len(faces) == 0:
         return None, "빈 면"
-    # 근공선(near-collinear) 경계 슬리버 배제: 매우 길고 평평한 변에서 scipy Delaunay가
-    # (수치적으로 co-circular) 경계점을 건너뛰어 잇는 얇은 삼각형(면적 거의 0)을 만들 수
-    # 있음 — 최장변으로 걸러낸다(실면적 손실 무시 가능, 순응 지오메트리엔 무해).
-    fv = P2[faces]
-    long_edges = np.linalg.norm(fv[:, [0, 1, 2]] - fv[:, [1, 2, 0]], axis=2)
-    faces = faces[long_edges.max(axis=1) <= 4 * densify_m]
+    # 근공선(near-collinear) 경계 슬리버 배제(면적≈0 얇은 삼각형) — 길고 얇은 것만.
+    faces = _prune_slivers(P2, faces, densify_m)
     if len(faces) == 0:
         return None, "빈 면"
     verts = np.column_stack([P2[:, 0], P2[:, 1], Z])

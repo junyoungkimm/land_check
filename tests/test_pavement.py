@@ -106,6 +106,26 @@ def test_drape_isolates_unexpected_exception():
     assert len(warns) == 1 and "스킵" in warns[0]
 
 
+def test_prune_slivers_keeps_long_fat_drops_long_thin():
+    """슬리버 가드(#3): '길고 + 얇은' 근공선 삼각형만 배제 — 정상적인 긴(두꺼운) 면 보존.
+
+    과거 최장변 프록시(`Lmax <= 4·densify`)는 폴리곤을 정상적으로 가로지르는 긴 삼각형까지
+    떨궈 국소 구멍/빈 면을 냈다. 높이(=2·면적/최장변)까지 함께 봐 실제 퇴화면만 제거한다.
+    """
+    from terrain_engine.pavement import _prune_slivers
+    d = 5.0                                               # Lmax 임계 = 4·d = 20
+    P2 = np.array([
+        [0.0, 0.0], [40.0, 0.0], [20.0, 30.0],           # A: 최장변 40·높이 30 → 두꺼움(보존)
+        [0.0, 50.0], [40.0, 50.0], [20.0, 50.01],        # B: 최장변 40·높이 0.01 → 슬리버(배제)
+        [0.0, 60.0], [3.0, 60.0], [1.5, 62.0],           # C: 최장변 ~3.6 → 짧음(보존)
+    ])
+    faces = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
+    kept = {tuple(f) for f in _prune_slivers(P2, faces, d)}
+    assert (0, 1, 2) in kept                             # 긴-두꺼운 정상 면 보존(프록시는 오탈락)
+    assert (6, 7, 8) in kept                             # 짧은 정상 면 보존
+    assert (3, 4, 5) not in kept                         # 긴-얇은 퇴화 슬리버만 배제
+
+
 def test_drape_multipolygon_warns_on_dropped_part():
     """자기교차(figure-8) 링 → buffer(0) 2 분리 파트, 최대만 쓰고 폐기 경고 — IMPORTANT 리뷰."""
     from terrain_engine.project import unproject_xy
