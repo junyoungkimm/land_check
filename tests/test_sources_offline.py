@@ -184,6 +184,33 @@ def test_load_ngii_sidewalk_needs_pyshp_or_crs(tmp_path):
         load_ngii_sidewalk(base + ".shp")                   # .prj 없음
 
 
+def test_load_ngii_road_from_shp(tmp_path):
+    """NGII 도로중심선 SHP → 표준형(centerline 4326·lanes·width·median). 5179→4326 재투영."""
+    import shapefile
+    from pyproj import CRS
+    from terrain_engine.sources.ngii_road import load_ngii_road
+    base = str(tmp_path / "N3L_A0020000")
+    w = shapefile.Writer(base, shapeType=shapefile.POLYLINE)
+    w.field("rdln", "N", size=10, decimal=0)   # 차로수
+    w.field("rvwd", "N", size=24, decimal=15)  # 도로폭 m
+    w.field("dvyn", "C", size=6)               # 분리대 코드
+    w.line([[(947160, 1685360), (947180, 1685460)]])   # 4차로 간선
+    w.record(4, 25.6, "CSU001")
+    w.line([[(947200, 1685300), (947230, 1685300)]])   # 1차로 골목
+    w.record(1, 3.0, "CSU002")
+    w.close()
+    (tmp_path / "N3L_A0020000.prj").write_text(
+        CRS.from_epsg(5179).to_wkt(), encoding="utf-8")
+
+    out = load_ngii_road(base + ".shp")
+    assert len(out) == 2
+    r0 = out[0]
+    assert r0["lanes"] == 4 and abs(r0["width"] - 25.6) < 1e-6 and r0["median"] is True
+    assert out[1]["lanes"] == 1 and out[1]["median"] is False
+    lon, lat = r0["centerline"][0]
+    assert 126.90 < lon < 126.95 and 35.15 < lat < 35.18   # 계림동 4326
+
+
 def test_derive_landcover_from_cadastre():
     """표준 cadastre 리스트([{"boundary","jibun"}]) 재활용 — 지목 파생(스펙 §2)."""
     cad = [
