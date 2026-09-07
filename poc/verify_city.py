@@ -36,7 +36,7 @@ def main():
                  + derive_landcover_from_cadastre(cadastre))
     opt = Options(out_dir=out, grid=200,   # 도심 채색 권장 해상도(스펙 §1)
                   formats=("obj", "stl", "mesh_dxf", "contour_dxf",
-                           "siteplan_dxf", "fbx"))
+                           "siteplan_dxf", "fbx", "skp"))
     r = convert(dem, BBOX, opt, buildings=buildings, cadastre=cadastre,
                 landcover=landcover)
 
@@ -46,9 +46,9 @@ def main():
     checks.append(("지적 필지", r.n_parcels > 0))
     checks.append(("피복 폴리곤 수용", r.n_landcover_polys > 0))
     checks.append(("피복 분류 커버리지(자연계열) >3%", r.landcover_coverage > 3.0))
-    checks.append(("6개 파일 생성",
+    checks.append(("7개 파일 생성",
                    set(r.files) == {"obj", "stl", "mesh_dxf", "contour_dxf",
-                                    "siteplan_dxf", "fbx"}))
+                                    "siteplan_dxf", "fbx", "skp"}))
     sc = trimesh.load(r.files["obj"])
     names = set(sc.geometry) if isinstance(sc, trimesh.Scene) else set()
     checks.append(("obj Scene ≥4 지오메트리(스펙 §5)", len(names) >= 4))
@@ -63,6 +63,11 @@ def main():
     sdoc = ezdxf.readfile(r.files["siteplan_dxf"])
     texts = [e for e in sdoc.modelspace() if e.dxftype() == "TEXT"]
     checks.append(("siteplan 지번 라벨", len(texts) > 0))
+    from openskp import SkpFile
+    smodel = SkpFile.open(r.files["skp"]).parse()   # 예외 시 스크립트 실패
+    skp_names = {d.name for d in smodel.definitions.values()}
+    checks.append(("skp 생성·재로드 + ROAD 컴포넌트",
+                   os.path.getsize(r.files["skp"]) > 0 and "ROAD" in skp_names))
     # 1e6: 실측 fbx ~3MB — 빈/깨진 fbx(수 KB)를 배제하는 정직한 하한
     checks.append(("fbx 생성", os.path.getsize(r.files["fbx"]) > 1e6))
 
