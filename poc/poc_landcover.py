@@ -26,7 +26,7 @@ BBOX = (126.9790, 37.5770, 126.9900, 37.5860)  # 북촌+삼청공원 자락 (~97
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out_landcover")
 
 COLORS = {"road": "#4a4a4a", "parking": "#8a8a8a", "green": "#66bb6a",
-          "forest": "#2e7d32", "water": "#42a5f5", "ground": "#d7cbb5"}
+          "forest": "#2e7d32", "water": "#42a5f5", "ground": "#bdbab2"}
 PRIORITY = ["road", "parking", "water", "green", "forest"]  # 앞이 이김
 
 

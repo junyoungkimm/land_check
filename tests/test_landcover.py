@@ -126,6 +126,7 @@ def test_classes_constant_contract():
     assert CLASSES["ground"]["priority"] > max(prios)
     for c in CLASSES.values():
         assert c["color"].startswith("#") and len(c["color"]) == 7
+    assert CLASSES["ground"]["color"] == "#bdbab2"   # 도심 포장색(의도적 결정, 흙색서 조정)
 
 
 def test_split_by_class_preserves_faces():

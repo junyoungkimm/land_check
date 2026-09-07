@@ -20,7 +20,7 @@ CLASSES = {
     "water":   {"color": "#42a5f5", "priority": 2},
     "green":   {"color": "#66bb6a", "priority": 3},
     "forest":  {"color": "#2e7d32", "priority": 4},
-    "ground":  {"color": "#d7cbb5", "priority": 99},
+    "ground":  {"color": "#bdbab2", "priority": 99},   # 밝은 콘크리트(도심 포장) — 흙색 #d7cbb5에서 조정(후보4종 계림동 비교)
 }
 
 # 드레이프 면(overlay)으로 표현하는 인공 포장면 — 삼각형 분류 아님.
