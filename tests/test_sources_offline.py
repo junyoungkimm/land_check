@@ -72,6 +72,37 @@ def test_parse_vworld_features():
     assert parcels[0]["boundary"][0] == (126.98, 37.55)
 
 
+import pytest
+
+from terrain_engine.sources._vworld import VWorldError, extract_features
+
+
+def test_extract_features_ok():
+    js = {"response": {"status": "OK", "result": {"featureCollection":
+          {"features": [{"a": 1}, {"a": 2}]}}}}
+    assert extract_features(js) == [{"a": 1}, {"a": 2}]
+
+
+def test_extract_features_not_found_is_empty():
+    """NOT_FOUND = 그 지역/레이어에 데이터 없음(정상) → 빈 리스트."""
+    assert extract_features({"response": {"status": "NOT_FOUND"}}) == []
+
+
+def test_extract_features_error_raises_loud():
+    """ERROR(키 만료·무효 등)는 조용히 빈 결과로 삼키지 않고 raise — 코드 노출."""
+    js = {"response": {"status": "ERROR",
+          "error": {"code": "INVALID_KEY", "text": "인증키 오류"}}}
+    with pytest.raises(VWorldError) as ei:
+        extract_features(js)
+    assert "INVALID_KEY" in str(ei.value)
+
+
+def test_extract_features_unknown_status_raises():
+    """예상 못 한 상태도 무음 금지 — raise."""
+    with pytest.raises(VWorldError):
+        extract_features({"response": {"status": "WAT"}})
+
+
 from terrain_engine.sources.vworld_landcover import (
     derive_landcover_from_cadastre, parse_vworld_landcover)
 

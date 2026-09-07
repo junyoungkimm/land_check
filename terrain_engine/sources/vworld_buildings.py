@@ -7,6 +7,8 @@ import json
 import urllib.parse
 import urllib.request
 
+from . import _vworld
+
 
 def parse_vworld_buildings(features):
     """VWorld LT_C_SPBD features → [{"footprint","levels"?,"name"?}] (표준 형식).
@@ -51,9 +53,7 @@ def fetch_vworld_buildings(bbox, api_key, max_pages=10):
                   "key": api_key, "domain": "localhost"}
         url = "https://api.vworld.kr/req/data?" + urllib.parse.urlencode(params)
         js = json.loads(urllib.request.urlopen(url, timeout=60).read())
-        if js["response"]["status"] != "OK":
-            break
-        feats = js["response"]["result"]["featureCollection"]["features"]
+        feats = _vworld.extract_features(js)   # ERROR(키 등)는 raise, NOT_FOUND는 []
         out.extend(parse_vworld_buildings(feats))
         if len(feats) < 1000:
             break

@@ -275,11 +275,15 @@ def test_fbx_nonzero_returncode_converted_to_runtime_error(tmp_path, monkeypatch
                         lambda: "/fake/blender")
 
     def fake_run(cmd, **kw):
-        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="bpy 오류")
+        # Blender는 파이썬 트레이스백을 stdout으로도 흘림 → 진단에 둘 다 필요
+        return subprocess.CompletedProcess(
+            cmd, 1, stdout="Traceback: 스크립트 폭발", stderr="bpy 오류")
 
     monkeypatch.setattr("terrain_engine.export.subprocess.run", fake_run)
-    with pytest.raises(RuntimeError, match="변환 실패"):
+    with pytest.raises(RuntimeError, match="변환 실패") as ei:
         export_mesh_files(mesh, str(tmp_path), ("fbx",))
+    msg = str(ei.value)
+    assert "스크립트 폭발" in msg and "bpy 오류" in msg   # stdout·stderr 둘 다 포함
 
 
 @pytest.mark.skipif(_blender() is None,

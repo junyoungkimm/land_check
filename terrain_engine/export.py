@@ -264,9 +264,10 @@ def _export_fbx(obj_path, fbx_path):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired as e:
         raise RuntimeError("Blender fbx 변환 타임아웃(600초 초과)") from e
-    if r.returncode != 0:
+    if r.returncode != 0:                       # Blender는 트레이스백을 stdout에도 흘림 → 둘 다 노출
         raise RuntimeError(
-            f"Blender fbx 변환 실패(코드 {r.returncode}): {r.stderr[-2000:]}")
+            f"Blender fbx 변환 실패(코드 {r.returncode})\n"
+            f"[stdout]\n{r.stdout[-2000:]}\n[stderr]\n{r.stderr[-2000:]}")
 
 
 def export_contour_dxf(contours, out_dir):

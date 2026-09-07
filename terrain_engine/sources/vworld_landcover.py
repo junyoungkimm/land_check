@@ -8,6 +8,8 @@ import json
 import urllib.parse
 import urllib.request
 
+from . import _vworld
+
 LAYER_CODES = {"road": "LT_C_UPISUQ151", "parking": "LT_C_UPISUQ152",
                "green": "LT_C_UPISUQ153"}
 JIMOK_MAP = {"임": "forest", "천": "water", "구": "water", "유": "water"}
@@ -48,9 +50,7 @@ def fetch_vworld_landcover(bbox, api_key, max_pages=20):  # 도로 폴리곤 다
                       "key": api_key, "domain": "localhost"}
             url = "https://api.vworld.kr/req/data?" + urllib.parse.urlencode(params)
             js = json.loads(urllib.request.urlopen(url, timeout=60).read())
-            if js["response"]["status"] != "OK":
-                break
-            fs = js["response"]["result"]["featureCollection"]["features"]
+            fs = _vworld.extract_features(js)   # ERROR(키 등)는 raise, NOT_FOUND는 []
             feats.extend(fs)
             if len(fs) < 1000:
                 break
