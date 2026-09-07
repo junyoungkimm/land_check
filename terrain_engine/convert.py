@@ -54,11 +54,16 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     pavements = []
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     if landcover:
+        # dict 아닌 항목은 스킵+경고(격리 철학 — 나쁜 항목 1개가 convert 중단 못 함, A4)
+        bad = sum(1 for it in landcover if not isinstance(it, dict))
+        if bad:
+            report.warnings.append(f"피복 항목 {bad}개가 dict 아님 — 무시")
+        items = [it for it in landcover if isinstance(it, dict)]
         # 라우팅은 여기 한 곳에서 결정(리뷰 #6): DRAPED(road·parking)는 드레이프 면,
         # 나머지는 삼각형 분류(스펙 §2·§4). drape_pavement엔 draped만 넘긴다.
-        draped = [it for it in landcover
+        draped = [it for it in items
                   if it.get("class") in landcover_mod.DRAPED_CLASSES]
-        classify_items = [it for it in landcover
+        classify_items = [it for it in items
                           if it.get("class") not in landcover_mod.DRAPED_CLASSES]
         face_classes, n_polys, lwarns = landcover_mod.classify_faces(
             classify_items, mesh, epsg, origin)

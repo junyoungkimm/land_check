@@ -4,11 +4,20 @@
 BBox 중심 경도에서 가장 가까운 중앙자오선의 belt를 자동 선택해야 축척오차 < 0.1% 보장.
 (틀린 belt 사용 시 0.147% = 1.4km당 2m 왜곡 — poc/verify_scale.py 실측)
 """
+from functools import lru_cache
+
 import numpy as np
 from pyproj import Transformer
 
 BELTS = [(5185, 125.0), (5186, 127.0), (5187, 129.0), (5188, 131.0)]
 KOREA_LON_MIN, KOREA_LON_MAX = 124.0, 132.0
+
+
+@lru_cache(maxsize=None)
+def _transformer(from_crs, to_crs):
+    """(from,to) crs별 Transformer 캐시 — 호출당 재생성 방지(드레이프 링·필지마다 반복
+    호출됨). 단일스레드 파이프라인 전제. -> pyproj Transformer."""
+    return Transformer.from_crs(from_crs, to_crs, always_xy=True)
 
 
 def pick_belt(lon_center):
@@ -24,7 +33,7 @@ def pick_belt(lon_center):
 
 def _to_belt(lons, lats, epsg):
     """위경도 배열 → belt 평면직각(m) 절대좌표. 지형·건물·지적 공통 투영."""
-    tf = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    tf = _transformer("EPSG:4326", f"EPSG:{epsg}")
     X, Y = tf.transform(np.asarray(lons, dtype=np.float64),
                         np.asarray(lats, dtype=np.float64))
     return np.asarray(X), np.asarray(Y)
@@ -58,7 +67,7 @@ def unproject_xy(xs, ys, epsg, origin):
     드레이프 내부 그리드 정점의 고도 샘플용. -> (lons, lats) numpy 배열
     """
     x0, y0 = origin
-    tf = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
+    tf = _transformer(f"EPSG:{epsg}", "EPSG:4326")
     lons, lats = tf.transform(np.asarray(xs, dtype=np.float64) + x0,
                               np.asarray(ys, dtype=np.float64) + y0)
     return np.asarray(lons), np.asarray(lats)

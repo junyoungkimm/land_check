@@ -2,7 +2,16 @@ import pytest
 import math
 import numpy as np
 from pyproj import Geod
-from terrain_engine.project import pick_belt, project_to_local, project_xy, unproject_xy
+from terrain_engine.project import (
+    _transformer, pick_belt, project_to_local, project_xy, unproject_xy)
+
+
+def test_transformer_cached():
+    """같은 (from,to) crs는 Transformer 재사용(호출당 재생성 방지) — 백로그 A4."""
+    a = _transformer("EPSG:4326", "EPSG:5186")
+    b = _transformer("EPSG:4326", "EPSG:5186")
+    assert a is b                                    # 동일 인스턴스 = 캐시 적중
+    assert _transformer("EPSG:5186", "EPSG:4326") is not a   # 방향 다르면 별개
 
 
 @pytest.mark.parametrize("lon,expected_epsg", [

@@ -142,6 +142,19 @@ def test_siteplan_dxf(tmp_path):
     assert len(lw) >= 3   # 건물 풋프린트 + 지적 경계 + 등고선
 
 
+def test_siteplan_label_inside_concave_parcel(tmp_path):
+    """오목(L자) 필지의 지번 라벨은 폴리곤 내부에 놓인다(정점 평균은 밖으로 샐 수 있음)."""
+    from shapely.geometry import Point, Polygon
+    L = [(0, 0), (10, 0), (10, 4), (4, 4), (4, 10), (0, 10)]   # L자 — 정점 평균≈(4.7,4.7)=노치(밖)
+    parcels = [{"boundary_2d": L, "jibun": "9-9대", "drape_3d": []}]
+    path = export_siteplan_dxf([], parcels, [], str(tmp_path))
+    doc = ezdxf.readfile(path)
+    texts = [e for e in doc.modelspace() if e.dxftype() == "TEXT"]
+    assert len(texts) == 1
+    x, y = texts[0].dxf.insert.x, texts[0].dxf.insert.y
+    assert Polygon(L).contains(Point(x, y))            # 라벨 좌표가 필지 안
+
+
 def _fc(m, cls="road", n=None):
     """앞 n개 face를 cls, 나머지 ground인 face_classes 배열."""
     n = len(m.faces) // 2 if n is None else n

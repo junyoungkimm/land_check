@@ -287,7 +287,7 @@ def export_contour_dxf(contours, out_dir):
 
 def export_siteplan_dxf(buildings, parcels, contours, out_dir):
     """2D 배치도: 건물 풋프린트(+홀) + 지적 경계 + 지번 TEXT + 등고선. -> path"""
-    import numpy as np  # 지역 import — 라벨 중심 계산용
+    from shapely.geometry import Polygon  # 지역 import — 라벨 내부점 계산용
     p = os.path.join(out_dir, "terrain_siteplan.dxf")
     doc = _new_dxf()
     for name, color in [("BUILDING", 3), ("CADASTRE", 2), ("CADASTRE_LABEL", 4),
@@ -301,11 +301,13 @@ def export_siteplan_dxf(buildings, parcels, contours, out_dir):
     for c in parcels:
         msp.add_lwpolyline(c["boundary_2d"], close=True).dxf.layer = "CADASTRE"
         if c.get("jibun"):
-            pts = np.asarray(c["boundary_2d"])
-            cx, cy = float(pts[:, 0].mean()), float(pts[:, 1].mean())
+            poly = Polygon(c["boundary_2d"])
+            if poly.is_empty:
+                continue                       # 내부점 없음 — 라벨 생략(실질 미발생)
+            rp = poly.representative_point()    # 오목·L자 필지도 내부 보장(정점 평균은 밖 가능)
             t = msp.add_text(str(c["jibun"]), height=1.5,
                              dxfattribs={"layer": "CADASTRE_LABEL"})
-            t.set_placement((cx, cy))
+            t.set_placement((rp.x, rp.y))
     for c in contours:
         layer = "CONTOUR_MAJOR" if c["is_major"] else "CONTOUR_MINOR"
         pl = msp.add_lwpolyline(c["points"]); pl.dxf.layer = layer

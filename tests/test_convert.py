@@ -102,6 +102,18 @@ def test_convert_with_landcover(synthetic_dem, tmp_path):
     assert isinstance(sc, trimesh.Scene)
     assert "ROAD" in sc.geometry                  # 드레이프 도로
     assert any(n.startswith("TERRAIN_GREEN") for n in sc.geometry)
+
+
+def test_convert_landcover_skips_non_dict_items(synthetic_dem, tmp_path):
+    """피복 리스트에 dict 아닌 항목이 섞여도 convert 중단 없이 스킵+경고(격리 철학) — A4."""
+    opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,
+                  formats=("obj", "mesh_dxf"))
+    dirty = SYN_LANDCOVER + ["쓰레기", None]        # dict 아닌 항목 2개
+    r = convert(synthetic_dem, BBOX, opt,
+                buildings=SYN_BUILDINGS, landcover=dirty)
+    assert r.n_pavement_polys == 1                 # 정상 항목은 그대로 처리
+    assert r.n_landcover_polys == 1
+    assert any("dict 아님" in w for w in r.warnings)
     doc = ezdxf.readfile(r.files["mesh_dxf"])
     layers = {ly.dxf.name for ly in doc.layers}
     assert {"ROAD", "TERRAIN_GREEN", "BUILDING"} <= layers
