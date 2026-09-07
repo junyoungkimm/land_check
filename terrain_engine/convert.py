@@ -88,7 +88,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     files = export_mod.export_mesh_files(
         mesh, options.out_dir, options.formats,
         buildings=bld_results, cadastre=parcels, face_classes=face_classes,
-        texture=options.texture, pavements=pavements)
+        texture=options.texture, pavements=pavements, warnings=report.warnings)
     contours = []
     if "contour_dxf" in options.formats or "siteplan_dxf" in options.formats:
         contours = contour_mod.extract_contours(

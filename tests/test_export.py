@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 
 import ezdxf
 import numpy as np
@@ -388,3 +389,63 @@ def test_obj_includes_pavement_without_face_classes(tmp_path):
     files = _emf(m, str(tmp_path), ("obj",), pavements=[_pav("road")])
     txt = open(files["obj"]).read()
     assert "o TERRAIN" in txt and "o ROAD" in txt      # 포장면 지오메트리 유지(누락 없음)
+
+
+def test_skp_colored_groups(tmp_path):
+    openskp = pytest.importorskip("openskp")
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("skp",),
+                              face_classes=["road", "ground"])
+    p = files["skp"]
+    assert os.path.basename(p) == "terrain.skp" and os.path.getsize(p) > 0
+    model = openskp.SkpFile.open(p).parse()          # 읽기전용 SkpModel(Task1 실증)
+    names = {d.name for d in model.definitions.values()}
+    assert names >= {"TERRAIN_ROAD", "TERRAIN_GROUND"}
+    # 축척 보존 — SCALE=39.3701(인치) 적용 후 bbox 폭 ≈ 10m 상당
+    xs = [v.x for d in model.definitions.values() for v in d.vertices.values()]
+    assert max(xs) - min(xs) == pytest.approx(10 * 39.3701, rel=0.01)
+
+
+def test_skp_includes_pavement(tmp_path):
+    """드레이프 포장면도 skp에 별도 컴포넌트로 — obj/mesh_dxf/stl과 대칭."""
+    openskp = pytest.importorskip("openskp")
+    m = _small_mesh()
+    files = export_mesh_files(m, str(tmp_path), ("skp",),
+                              face_classes=_fc(m, "green"), pavements=[_pav("road")])
+    model = openskp.SkpFile.open(files["skp"]).parse()
+    names = {d.name for d in model.definitions.values()}
+    assert "ROAD" in names and any(n.startswith("TERRAIN_GREEN") for n in names)
+
+
+def test_skp_plain_and_buildings(tmp_path):
+    openskp = pytest.importorskip("openskp")
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    box = trimesh.creation.box(extents=(2, 2, 6))
+    files = export_mesh_files(mesh, str(tmp_path), ("skp",),
+                              buildings=[{"mesh": box}])
+    assert os.path.getsize(files["skp"]) > 0
+    model = openskp.SkpFile.open(files["skp"]).parse()   # plain: TERRAIN + BUILDING
+    names = {d.name for d in model.definitions.values()}
+    assert names >= {"TERRAIN", "BUILDING"}
+
+
+def test_skp_not_requested_no_file(tmp_path):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    files = export_mesh_files(mesh, str(tmp_path), ("obj",))
+    assert "skp" not in files
+    assert not os.path.exists(os.path.join(str(tmp_path), "terrain.skp"))
+
+
+def test_skp_missing_openskp_clear_error(tmp_path, monkeypatch):
+    mesh = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    monkeypatch.setitem(sys.modules, "openskp", None)   # 임포트 실패 유도
+    with pytest.raises(ImportError, match="pip install openskp"):
+        export_mesh_files(mesh, str(tmp_path), ("skp",))
