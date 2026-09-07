@@ -149,10 +149,39 @@ def test_parse_ngii_sidewalk():
     assert parse_ngii_sidewalk([]) == []               # 빈 결과는 빈 리스트
 
 
-def test_load_ngii_sidewalk_is_stub():
-    """파일 리더는 실데이터 도착 전까지 명시적 스텁(무언 실패 금지)."""
-    with pytest.raises(NotImplementedError):
-        load_ngii_sidewalk("nonexistent.shp")
+def test_load_ngii_sidewalk_from_shp(tmp_path):
+    """선형 보도 SHP → 열린선 폭 buffer + 닫힌링 면 + 5179→4326 재투영(실포맷 반영)."""
+    import shapefile
+    from pyproj import CRS
+    base = str(tmp_path / "N3L_A0033320")
+    w = shapefile.Writer(base, shapeType=shapefile.POLYLINE)
+    w.field("widt", "N", size=24, decimal=15)
+    w.line([[(947160, 1685360), (947180, 1685460)]])        # 열린 선(폭 3m)
+    w.record(3.0)
+    w.line([[(947200, 1685300), (947230, 1685300),          # 닫힌 링(폭 0 → 면 직접)
+             (947230, 1685330), (947200, 1685300)]])
+    w.record(0.0)
+    w.close()
+    (tmp_path / "N3L_A0033320.prj").write_text(
+        CRS.from_epsg(5179).to_wkt(), encoding="utf-8")
+
+    out = load_ngii_sidewalk(base + ".shp")
+    assert len(out) == 1 and out[0]["class"] == "sidewalk"
+    assert len(out[0]["rings"]) == 2                         # buffer 폴리곤 + 닫힌링 폴리곤
+    lon, lat = out[0]["rings"][0][0]
+    assert 126.90 < lon < 126.95 and 35.15 < lat < 35.18    # 계림동 4326 범위
+
+
+def test_load_ngii_sidewalk_needs_pyshp_or_crs(tmp_path):
+    """좌표계 불명(.prj 없음·source_epsg 미지정)이면 명시적 ValueError."""
+    import shapefile
+    base = str(tmp_path / "nocrs")
+    w = shapefile.Writer(base, shapeType=shapefile.POLYLINE)
+    w.field("widt", "N", size=10, decimal=2)
+    w.line([[(947160, 1685360), (947180, 1685460)]]); w.record(2.0)
+    w.close()
+    with pytest.raises(ValueError):
+        load_ngii_sidewalk(base + ".shp")                   # .prj 없음
 
 
 def test_derive_landcover_from_cadastre():

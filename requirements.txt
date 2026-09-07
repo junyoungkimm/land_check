@@ -10,6 +10,7 @@ shapely
 mapbox_earcut
 pytest>=7
 openskp  # 선택: skp 내보내기(formats에 "skp") 사용 시에만 필요
+pyshp    # 선택: NGII 보도 SHP 로드(sources.ngii_sidewalk.load_ngii_sidewalk) 사용 시에만 필요
 
 # fbx 내보내기(formats에 "fbx")는 외부 도구 Blender 필요 —
 # brew install --cask blender 또는 BLENDER_PATH 환경변수
