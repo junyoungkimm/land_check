@@ -66,8 +66,8 @@ def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
             note = f"buffer(0) 다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
     if clipbox is not None:                    # DEM(bbox) 범위로 클립 — 지형 없는 영역 배제(리뷰 #8)
         poly = poly.intersection(box(*clipbox))
-        if poly.is_empty or poly.area < 1.0:
-            return None, "bbox 밖(클립 후 면적<1㎡)"
+        if poly.is_empty or poly.area < min_area:   # min_area 일관 — 마킹 점선(0.45㎡) 클립 후 생존
+            return None, "bbox 밖(클립 후 면적<min_area)"
         if poly.geom_type != "Polygon":        # 클립이 분할 → 최대 파트
             poly = max(poly.geoms, key=lambda g: g.area)
     # 공간 인덱스 준비 — 아래 대량 point-in-polygon(내부그리드·중심점 필터)을

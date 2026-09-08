@@ -44,10 +44,14 @@ def load_ngii_road(path, source_epsg=None):
     def _num(rec, key, default):
         if key not in idx:
             return default
+        v = rec[idx[key]]
         try:
-            return type(default)(rec[idx[key]])
+            return type(default)(v)
         except (TypeError, ValueError):
-            return default
+            try:                             # dbf가 "4.0" 문자열이면 int("4.0")는 실패 → float 경유
+                return type(default)(float(v))
+            except (TypeError, ValueError):
+                return default
 
     roads = []
     for sr in reader.iterShapeRecords():

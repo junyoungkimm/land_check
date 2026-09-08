@@ -27,6 +27,27 @@ def test_marking_1lane_skipped():
     assert res == []
 
 
+def test_marking_dashes_survive_clipbox():
+    """★회귀(리뷰 CRITICAL): clipbox를 넘겨도 점선 차로경계 리본이 살아남는다.
+
+    conform_ring_to_terrain의 클립-후 면적 가드가 min_area 대신 1.0을 하드코딩하면
+    0.45㎡짜리 대시 리본이 전멸(273→3)했었다. convert는 항상 clipbox를 넘기므로
+    실제 산출물에 점선이 하나도 없었음. clip이 중심선을 완전 포함해도 검증.
+    """
+    from terrain_engine.project import project_xy
+    epsg, origin = _frame()
+    road = [{"centerline": _LINE, "lanes": 8, "width": 33.0, "median": False}]
+    no_clip, _ = generate_markings(road, epsg, origin, lambda a, b: 50.0, 5.0)
+    xs, ys = project_xy(np.array([126.985, 126.991]),
+                        np.array([37.549, 37.552]), epsg, origin)
+    clip = (xs.min(), ys.min(), xs.max(), ys.max())   # 중심선 완전 포함
+    with_clip, _ = generate_markings(road, epsg, origin, lambda a, b: 50.0, 5.0,
+                                     clipbox=clip)
+    n_white = lambda res: sum(r["class"] == "marking_white" for r in res)
+    assert n_white(no_clip) > 10                       # 점선 대시 다수
+    assert n_white(with_clip) > 10, "clipbox가 점선 대시를 전멸시킴(CRITICAL 회귀)"
+
+
 def test_marking_4lane_has_edge_center_divider():
     epsg, origin = _frame()
     res, _ = generate_markings(

@@ -41,6 +41,30 @@ def _marking_lines(centerline_m, lanes, cw):
     return specs
 
 
+def _line_parts(line):
+    """offset_curve 결과에서 유효 LineString 파트만 — 급커브 MultiLineString/빈 방어.
+
+    substring(_dash_segments)은 LineString 전제라, 방어 없으면 convert 전체가 죽는다(리뷰).
+    """
+    parts = line.geoms if line.geom_type == "MultiLineString" else [line]
+    return [p for p in parts
+            if p.geom_type == "LineString" and not p.is_empty and p.length >= 0.1]
+
+
+def _ribbon_rings(seg, epsg, origin):
+    """선분 → 폭 buffer 리본 폴리곤들의 (lon,lat) 외곽 링 리스트."""
+    ribbon = seg.buffer(MARKING_WIDTH_M / 2.0, cap_style="flat")
+    polys = ribbon.geoms if ribbon.geom_type == "MultiPolygon" else [ribbon]
+    rings = []
+    for poly in polys:
+        if poly.is_empty:
+            continue
+        rx, ry = poly.exterior.coords.xy
+        rlon, rlat = unproject_xy(np.asarray(rx), np.asarray(ry), epsg, origin)
+        rings.append(list(zip(rlon, rlat)))
+    return rings
+
+
 def generate_markings(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
     """표준 도로 리스트 → 드레이프 마킹 면. -> ([{"class","mesh"}], warnings).
 
@@ -61,26 +85,16 @@ def generate_markings(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
                             np.array([p[1] for p in cl]), epsg, origin)
         centerline_m = LineString(np.column_stack([cx, cy]))
         for line, cls, dashed in _marking_lines(centerline_m, lanes, cw):
-            if line.is_empty or line.length < 0.1:
-                continue
-            for seg in (_dash_segments(line) if dashed else [line]):
-                ribbon = seg.buffer(MARKING_WIDTH_M / 2.0, cap_style="flat")
-                polys = (ribbon.geoms if ribbon.geom_type == "MultiPolygon"
-                         else [ribbon])
-                for poly in polys:
-                    if poly.is_empty:
-                        continue
-                    rx, ry = poly.exterior.coords.xy
-                    rlon, rlat = unproject_xy(np.asarray(rx), np.asarray(ry),
-                                              epsg, origin)
-                    ring = list(zip(rlon, rlat))
-                    try:
-                        mesh, _note = conform_ring_to_terrain(
-                            ring, epsg, origin, elev_fn, densify_m, offset,
-                            clipbox, min_area=_MIN_RIBBON_AREA)
-                    except Exception:
-                        warnings.append(f"마킹({cls}) 처리 실패 — 스킵")
-                        continue
-                    if mesh is not None:            # 슬리버/클립밖은 조용히(마킹 다수)
-                        results.append({"class": cls, "mesh": mesh})
+            for part in _line_parts(line):
+                for seg in (_dash_segments(part) if dashed else [part]):
+                    for ring in _ribbon_rings(seg, epsg, origin):
+                        try:
+                            mesh, _note = conform_ring_to_terrain(
+                                ring, epsg, origin, elev_fn, densify_m, offset,
+                                clipbox, min_area=_MIN_RIBBON_AREA)
+                        except Exception:
+                            warnings.append(f"마킹({cls}) 처리 실패 — 스킵")
+                            continue
+                        if mesh is not None:       # 슬리버/클립밖은 조용히(마킹 다수)
+                            results.append({"class": cls, "mesh": mesh})
     return results, warnings
