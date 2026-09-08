@@ -77,3 +77,50 @@ def test_marking_within_carriageway():
     cy = project_xy(np.array([_LINE[0][0]]), np.array([_LINE[0][1]]), epsg, origin)[1][0]
     ys = np.concatenate([r["mesh"].vertices[:, 1] for r in res])
     assert np.abs(ys - cy).max() < 6.5 + 0.2    # cw/2=6.5 (min(4*3.25,25.6)=13) + 리본여유
+
+
+def test_marking_lines_count_by_lanes():
+    """_marking_lines 구조: 4차로=중앙1+가장자리2+경계2=5, 8차로=1+2+6=9. 점선은 경계만."""
+    from shapely.geometry import LineString
+    from terrain_engine.marking import _marking_lines
+    cl = LineString([(0.0, 0.0), (100.0, 0.0)])
+    s4 = _marking_lines(cl, 4, 13.0)
+    s8 = _marking_lines(cl, 8, 26.0)
+    assert len(s4) == 5 and len(s8) == 9
+    assert sum(c == "marking_yellow" for _, c, _ in s4) == 1     # 중앙선만 노랑
+    assert sum(d for _, _, d in s4) == 2                         # 4차로 차로경계(점선) 2
+    assert sum(d for _, _, d in s8) == 6                         # 8차로 차로경계(점선) 6
+
+
+def test_marking_width_cap_binds_when_road_narrow():
+    """도로폭 < 차로수×3.25면 차도폭=도로폭으로 캡 — 가장자리선이 좁은 폭 안(보도 미침범)."""
+    from terrain_engine.project import project_xy
+    epsg, origin = _frame()
+    # 4차로인데 width=10 (4×3.25=13보다 좁음) → cw=10, 가장자리 ±5
+    res, _ = generate_markings(
+        [{"centerline": _LINE, "lanes": 4, "width": 10.0, "median": False}],
+        epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    cy = project_xy(np.array([_LINE[0][0]]), np.array([_LINE[0][1]]), epsg, origin)[1][0]
+    ys = np.concatenate([r["mesh"].vertices[:, 1] for r in res])
+    assert np.abs(ys - cy).max() < 5.0 + 0.2    # cw/2=5 (13 아님 — 캡 작동)
+
+
+def test_marking_dash_length_and_count():
+    """점선 대시: 각 조각 길이 ≈ DASH_M, 개수 ≈ 길이/(DASH+GAP)."""
+    from shapely.geometry import LineString
+    from terrain_engine.marking import _dash_segments, DASH_M, GAP_M
+    line = LineString([(0.0, 0.0), (80.0, 0.0)])
+    segs = _dash_segments(line)
+    assert abs(len(segs) - 80.0 / (DASH_M + GAP_M)) <= 1
+    assert all(abs(s.length - DASH_M) < 0.3 for s in segs[:-1])  # 마지막은 잘릴 수 있어 제외
+
+
+def test_marking_curved_centerline_produces_markings():
+    """곡선 중심선도 마킹 생성 — offset_curve MultiLineString/substring 크래시 없음(리뷰 방어)."""
+    epsg, origin = _frame()
+    th = np.linspace(0, 1, 20)
+    curve = [(126.986 + 0.004 * t, 37.5505 + 0.001 * float(np.sin(t * 6))) for t in th]
+    res, warns = generate_markings(
+        [{"centerline": curve, "lanes": 4, "width": 25.6, "median": False}],
+        epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    assert len(res) > 0                          # 곡선에서도 마킹 생성(크래시 없음)
