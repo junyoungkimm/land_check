@@ -10,6 +10,7 @@ from . import contour as contour_mod
 from . import drape as drape_mod
 from . import export as export_mod
 from . import landcover as landcover_mod
+from . import marking as marking_mod
 from . import mesh as mesh_mod
 from . import pavement as pavement_mod
 from . import project as project_mod
@@ -18,7 +19,7 @@ from . import validate as validate_mod
 from .types import Report
 
 
-def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=None):
+def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=None, roads=None):
     """GeoTIFF + BBox(EPSG:4326) + (선택)건물·지적·피복 → 3D/CAD 파일 + Report.
 
     buildings/cadastre/landcover 미지정 시 지형 전용(하위호환).
@@ -77,6 +78,13 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
             draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
         report.warnings.extend(pwarns)
         report.n_pavement_polys = len(pavements)
+    if roads:
+        mclip = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
+        markings, mwarns = marking_mod.generate_markings(
+            roads, epsg, origin, elev_fn, options.densify_m, clipbox=mclip)
+        report.warnings.extend(mwarns)
+        report.n_marking_polys = len(markings)
+        pavements = pavements + markings        # 기존 드레이프 export 경로에 합류
     bld_results = []
     if buildings:
         bld_results, bwarns = building_mod.extrude_buildings(

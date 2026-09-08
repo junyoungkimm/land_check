@@ -16,6 +16,16 @@ def _new_dxf():
 
 BUILDING_COLOR = "#f2ede1"   # 채색 모드 건물 웜화이트 (스펙 §1)
 
+MARKING_COLORS = {"marking_white": "#ffffff", "marking_yellow": "#f2c200"}
+
+
+def _pavement_color(cls):
+    """드레이프/마킹 클래스 → hex 색. 마킹은 MARKING_COLORS, 그 외 landcover CLASSES."""
+    if cls in MARKING_COLORS:
+        return MARKING_COLORS[cls]
+    from .landcover import CLASSES
+    return CLASSES[cls]["color"]
+
 
 def _merge_pavements(pavements):
     """드레이프 면 [{"class","mesh"}] → {cls: 병합 Trimesh}. obj·mesh_dxf·skp 공유."""
@@ -54,10 +64,9 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
         for cls, sub in split_by_class(mesh, face_classes).items():
             groups.append((f"TERRAIN_{cls.upper()}", sub,
                            _hex_rgb(CLASSES[cls]["color"])))
-    if pavements:                                   # 드레이프 도로·주차 — ROAD/PARKING
-        from .landcover import CLASSES
+    if pavements:                                   # 드레이프 도로·주차·마킹 — ROAD/PARKING/MARKING_*
         for cls, pmesh in _merge_pavements(pavements).items():
-            groups.append((cls.upper(), pmesh, _hex_rgb(CLASSES[cls]["color"])))
+            groups.append((cls.upper(), pmesh, _hex_rgb(_pavement_color(cls))))
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
         groups.append(("BUILDING", bmesh,
@@ -179,11 +188,10 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None, pavemen
         pl = msp.add_polyline3d(c["drape_3d"])   # varying z → 3D 폴리라인
         pl.dxf.layer = "CADASTRE"
     if pavements:
-        from .landcover import CLASSES
         for cls, pmesh in _merge_pavements(pavements).items():
-            name = cls.upper()                    # ROAD / PARKING (드레이프 전용 레이어)
+            name = cls.upper()                    # ROAD / PARKING / MARKING_* (드레이프 전용 레이어)
             layer = doc.layers.add(name)
-            layer.rgb = _hex_rgb(CLASSES[cls]["color"])
+            layer.rgb = _hex_rgb(_pavement_color(cls))
             _faces_to_3dface(msp, pmesh, name)
     doc.saveas(path)
 
@@ -195,15 +203,15 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavemen
         if not buildings and not pavements:
             mesh.export(path)
             return
-        from .landcover import CLASSES              # 지역 import — 포장면 채색용
         sc = trimesh.Scene()
         sc.add_geometry(mesh, geom_name="TERRAIN")
         for i, b in enumerate(buildings):
             sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
         for cls, pmesh in _merge_pavements(pavements).items():
-            name = cls.upper()                      # ROAD / PARKING — stl·mesh_dxf와 대칭
-            pmesh.visual = (_texture_material(name, cls, pmesh.vertices) if texture
-                            else _material(name, CLASSES[cls]["color"]))
+            name = cls.upper()                      # ROAD / PARKING / MARKING_* — stl·mesh_dxf와 대칭
+            solid = _material(name, _pavement_color(cls))
+            pmesh.visual = (solid if (not texture or cls in MARKING_COLORS)
+                            else _texture_material(name, cls, pmesh.vertices))
             sc.add_geometry(pmesh, geom_name=name)
         sc.export(path)
         return
@@ -215,9 +223,10 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavemen
                       else _material(name, CLASSES[cls]["color"]))
         sc.add_geometry(sub, geom_name=name)
     for cls, pmesh in _merge_pavements(pavements).items():
-        name = cls.upper()                         # ROAD / PARKING
-        pmesh.visual = (_texture_material(name, cls, pmesh.vertices) if texture
-                        else _material(name, CLASSES[cls]["color"]))
+        name = cls.upper()                         # ROAD / PARKING / MARKING_*
+        solid = _material(name, _pavement_color(cls))
+        pmesh.visual = (solid if (not texture or cls in MARKING_COLORS)
+                        else _texture_material(name, cls, pmesh.vertices))
         sc.add_geometry(pmesh, geom_name=name)
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])

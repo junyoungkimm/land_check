@@ -42,17 +42,21 @@ def _prune_slivers(P2, faces, densify_m):
     return faces[~sliver]
 
 
-def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset, clipbox=None):
+def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
+                            clipbox=None, min_area=1.0):
     """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
 
+    pavement·marking 공유 헬퍼: 도로/주차 포장면과 얇은 마킹 리본이 동일 로직으로
+    지형에 순응한다. min_area(㎡): 이보다 작은 링은 스킵(기본 1.0). 마킹처럼 <1㎡
+    얇은 리본을 통과시키려면 낮춘다(예: 0.02).
     성공: (mesh, None) 또는 (mesh, 비치명경고). 스킵: (None, 사유).
     clipbox=(minx,miny,maxx,maxy) 미터: 주면 폴리곤을 DEM(bbox) 범위로 클립(지형 밖 배제).
     """
     poly, reason = prepare_ring_polygon(ring, epsg, origin)   # 공유 헬퍼(리뷰 #5)
     if poly is None:
         return None, reason
-    if poly.area < 1.0:
-        return None, "면적<1㎡"
+    if poly.area < min_area:
+        return None, "면적<min_area"
     note = None
     if poly.geom_type != "Polygon":            # buffer(0) → MultiPolygon: 최대 파트만 사용
         parts = sorted(poly.geoms, key=lambda g: g.area, reverse=True)
@@ -62,8 +66,8 @@ def _conform_mesh(ring, epsg, origin, elev_fn, densify_m, offset, clipbox=None):
             note = f"buffer(0) 다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
     if clipbox is not None:                    # DEM(bbox) 범위로 클립 — 지형 없는 영역 배제(리뷰 #8)
         poly = poly.intersection(box(*clipbox))
-        if poly.is_empty or poly.area < 1.0:
-            return None, "bbox 밖(클립 후 면적<1㎡)"
+        if poly.is_empty or poly.area < min_area:   # min_area 일관 — 마킹 점선(0.45㎡) 클립 후 생존
+            return None, "bbox 밖(클립 후 면적<min_area)"
         if poly.geom_type != "Polygon":        # 클립이 분할 → 최대 파트
             poly = max(poly.geoms, key=lambda g: g.area)
     # 공간 인덱스 준비 — 아래 대량 point-in-polygon(내부그리드·중심점 필터)을
@@ -128,8 +132,8 @@ def drape_pavement(landcover, epsg, origin, elev_fn, densify_m,
             continue
         for ring in item.get("rings") or []:
             try:                               # 링 단위 격리: 나쁜 좌표 1개가 convert 중단 못 함
-                mesh, note = _conform_mesh(ring, epsg, origin, elev_fn,
-                                           densify_m, offset, clipbox)
+                mesh, note = conform_ring_to_terrain(ring, epsg, origin, elev_fn,
+                                                     densify_m, offset, clipbox)
             except Exception:
                 warnings.append(f"포장면({cls}) 처리 실패 — 스킵")
                 continue
