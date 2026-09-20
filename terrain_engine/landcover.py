@@ -26,7 +26,7 @@ CLASSES = {
 
 # 드레이프 면(overlay)으로 표현하는 인공 포장면 — 삼각형 분류 아님.
 # convert가 이 클래스를 classify_faces 입력에서 빼 pavement로 라우팅(스펙 §2·§4).
-# sidewalk는 NGII 보도 대비 선행 등록 — 실데이터는 sources/ngii_sidewalk 어댑터로 유입.
+# sidewalk 실데이터는 sources/vworld_sidewalk 어댑터(VWorld WFS 보도구간)로 유입.
 DRAPED_CLASSES = ("road", "parking", "sidewalk")
 
 

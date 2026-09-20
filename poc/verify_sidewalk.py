@@ -1,13 +1,11 @@
-"""보도(sidewalk) 수용 테스트 — NGII 연속수치지형도 보도 레이어 end-to-end.
+"""보도(sidewalk) 수용 테스트 — VWorld WFS 보도구간 end-to-end.
 
-NGII 보도 SHP(N3L_A0033320) → load_ngii_sidewalk → 표준 sidewalk landcover →
-convert → 지형 위 크리스프 드레이프 면(도로와 동형). sidewalk는 VWorld에 폴리곤이
-없어(차도+보도 통짜) 유일 소스가 국토정보플랫폼 연속수치지형도다.
+VWorld WFS lt_c_a4subsidiarysection(보도구간) → fetch_vworld_sidewalk(bbox, key) →
+표준 sidewalk landcover → convert → 지형 위 크리스프 드레이프 면(도로와 동형).
+보도구간은 이미 면이라 폭 buffer 불필요.
 
-원본 SHP는 API가 없어 수동 다운로드뿐 → dev 드롭(data/, .gitignore) 전제.
-지형 DEM은 terrarium(무키, 네트워크 필요) → CI와 분리된 로컬 실행 게이트.
-대상지 = 계림동 금호타운(데모 기본 대상지). 받은 도엽이 계림동 박스보다 좁아
-보도가 중앙 밴드만 커버하므로 클립 후에도 폴리곤이 남는다(실측 ~64).
+VWORLD_KEY(환경변수) + terrarium DEM(무키, 네트워크) 필요 → CI와 분리된 로컬 게이트.
+대상지 = 계림동 금호타운(데모 기본). WFS는 bbox 질의라 박스 전역 보도가 유입된다.
 """
 import os
 import sys
@@ -19,22 +17,19 @@ import numpy as np
 import trimesh
 
 from terrain_engine import Options, convert
-from terrain_engine.sources.ngii_sidewalk import load_ngii_sidewalk
 from terrain_engine.sources.terrarium import fetch_terrarium
+from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)  # 계림동 금호타운 (~1km)
-SHP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "data", "ngii", "_extract", "N3L_A0033320.shp")
 
 
 def main():
-    if not os.path.exists(SHP):
-        print(f"NGII 보도 SHP 필요 — {SHP}")
-        print("  국토정보플랫폼 연속수치지형도(N3L_A0033320) 수동 다운로드 → data/ 드롭"
-              " (API 없음, data/README.md 참조)")
+    key = os.environ.get("VWORLD_KEY")
+    if not key:
+        print("VWORLD_KEY 환경변수 필요 — VWorld WFS 보도구간 fetch에 사용")
         return 2
 
-    sidewalk = load_ngii_sidewalk(SHP)          # 표준 landcover(EPSG:4326), 전 도엽
+    sidewalk = fetch_vworld_sidewalk(BBOX, key)  # 표준 landcover(EPSG:4326)
     n_rings = sum(len(it["rings"]) for it in sidewalk)
 
     out = "poc/out_sidewalk"
@@ -64,7 +59,7 @@ def main():
                            and (sz.max() <= base_z.max() + 1.0))
 
     checks = []
-    checks.append(("NGII 보도 SHP → 표준 sidewalk 링 로드", n_rings > 0))
+    checks.append(("VWorld WFS 보도구간 → 표준 sidewalk 링 로드", n_rings > 0))
     checks.append(("계림동 박스 내 보도 드레이프 수용(클립 후)", r.n_pavement_polys > 0))
     checks.append(("obj Scene에 SIDEWALK 지오메트리", "SIDEWALK" in names))
     checks.append(("obj에 지형 TERRAIN 동반", any(n.startswith("TERRAIN") for n in names)))
@@ -73,8 +68,8 @@ def main():
     checks.append(("3개 파일 생성", set(r.files) == {"obj", "stl", "mesh_dxf"}))
 
     print("=" * 60)
-    print(f"보도 수용 테스트 — 계림동 (전도엽 보도 {n_rings}링 · "
-          f"박스 내 드레이프 {r.n_pavement_polys}폴리곤)")
+    print(f"보도 수용 테스트 — 계림동 (박스 내 보도 {n_rings}링 · "
+          f"드레이프 {r.n_pavement_polys}폴리곤)")
     print("=" * 60)
     for name, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}")

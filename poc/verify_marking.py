@@ -1,7 +1,7 @@
-"""차선 마킹 수용 테스트 — NGII 도로중심선 end-to-end(계림동).
+"""차선 마킹 수용 테스트 — VWorld WFS 도로중심선 end-to-end(계림동).
 
-N3L_A0020000 도로중심선 → load_ngii_road → convert(roads=) → 드레이프 마킹 오버레이.
-원본 SHP는 다운로드 전용(dev 드롭). DEM=terrarium(무키, 네트워크). CI와 분리된 로컬 게이트.
+VWorld WFS lt_l_n3a0020000 → fetch_vworld_road(bbox, key) → convert(roads=) → 드레이프
+마킹 오버레이. VWORLD_KEY(환경변수) + terrarium DEM(무키) 필요. CI와 분리된 로컬 게이트.
 """
 import os
 import sys
@@ -11,19 +11,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import trimesh
 
 from terrain_engine import Options, convert
-from terrain_engine.sources.ngii_road import load_ngii_road
 from terrain_engine.sources.terrarium import fetch_terrarium
+from terrain_engine.sources.vworld_road import fetch_vworld_road
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운 ~1km
-SHP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "data", "ngii", "_extract", "N3L_A0020000.shp")
 
 
 def main():
-    if not os.path.exists(SHP):
-        print(f"NGII 도로중심선 SHP 필요 — {SHP}")
+    key = os.environ.get("VWORLD_KEY")
+    if not key:
+        print("VWORLD_KEY 환경변수 필요 — VWorld WFS 도로중심선 fetch에 사용")
         return 2
-    roads = load_ngii_road(SHP)
+    roads = fetch_vworld_road(BBOX, key)
     multilane = [r for r in roads if r["lanes"] >= 4]
     out = "poc/out_marking"
     os.makedirs(out, exist_ok=True)

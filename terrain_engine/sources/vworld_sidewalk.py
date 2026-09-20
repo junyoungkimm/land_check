@@ -38,7 +38,7 @@ def parse_vworld_sidewalk(features):
 def fetch_vworld_sidewalk(bbox, api_key, max_pages=10):
     """bbox 보도구간 fetch → 표준 sidewalk landcover(EPSG:4326 rings). (네트워크, API키)
 
-    레이어가 해당 지역에 없으면 빈 리스트(정상). ngii_sidewalk.load_ngii_sidewalk의 API 대체.
+    레이어가 해당 지역에 없으면 빈 리스트(정상). 폐기된 NGII SHP 다운로드 방식의 API 대체.
     """
     feats = wfs_features(bbox, api_key, SIDEWALK_LAYER, max_pages)
     return parse_vworld_sidewalk(feats)

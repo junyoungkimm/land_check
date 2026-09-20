@@ -64,7 +64,7 @@ def parse_vworld_road(features):
 def fetch_vworld_road(bbox, api_key, max_pages=10):
     """bbox 도로중심선 fetch → 표준 도로 리스트(EPSG:4326). (네트워크, API키)
 
-    레이어가 해당 지역에 없으면 빈 리스트(정상). ngii_road.load_ngii_road의 API 대체.
+    레이어가 해당 지역에 없으면 빈 리스트(정상). 폐기된 NGII SHP 다운로드 방식의 API 대체.
     """
     feats = wfs_features(bbox, api_key, ROAD_LAYER, max_pages)
     return parse_vworld_road(feats)

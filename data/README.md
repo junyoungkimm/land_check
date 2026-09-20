@@ -1,17 +1,13 @@
 # data/ — 다운로드한 국가 원본 데이터 드롭 위치 (dev)
 
 이 디렉터리는 **git에 안 올라갑니다**(`.gitignore`, 대용량 바이너리). 개발·테스트용으로
-NGII에서 받은 원본을 여기에 두면 어댑터가 읽습니다. 프로덕션은 서버(PostGIS) 적재로 대체.
+받은 원본을 여기에 두면 어댑터가 읽습니다. 프로덕션은 서버(PostGIS) 적재로 대체.
 
-> API로 되는 것(건물·지적·도로/주차 피복·30m DEM)은 여기 필요 없음 — VWorld/terrarium이
-> 자동 취득. 여기엔 **API로 못 받는 것만** 둡니다.
-
-## data/ngii/ — 연속수치지형도 (sidewalk용)
-- **무엇:** 연속수치지형도 (보도 피처 `A0033320` 포함). SHP 또는 DXF.
-- **받는 곳:** [data.go.kr 연속수치지형도 fileData](https://www.data.go.kr/data/15059721/fileData.do)
-  (Mac에서 쉬움) 또는 국토정보플랫폼 map.ngii.go.kr(로그인+대용량S/W, Windows).
-- **대상 도엽:** 아래 bbox를 덮는 도엽. 1:1000(상세) 권장, 없으면 1:5000.
-- **쓰임:** `A0033320`(보도) 레이어 추출 → sidewalk 클래스(색 #b5b1a8) 드레이프.
+> API로 되는 것(건물·지적·도로/주차 피복·**보도**·**도로중심선/마킹**·30m DEM)은 여기 필요 없음 —
+> VWorld/terrarium이 자동 취득. 여기엔 **API로 못 받는 것만** 둡니다.
+>
+> **2026-09-20 전환:** NGII 연속수치지형도 다운로드(sidewalk·도로중심선)는 라이선스/보안 규제로
+> 폐기 → VWorld **WFS**로 API화(`sources/vworld_sidewalk`·`vworld_road`). 더 이상 SHP 드롭 불필요.
 
 ## data/dem/ — 5m 고해상도 DEM
 - **무엇:** 5m DEM. .img/.asc/.tif 무엇이든(GeoTIFF 아니면 변환해 씀).
