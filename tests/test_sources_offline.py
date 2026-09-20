@@ -155,6 +155,42 @@ def test_parse_vworld_sidewalk():
     assert parse_vworld_sidewalk([]) == []             # 빈 결과는 빈 리스트
 
 
+from terrain_engine.sources.vworld_road import parse_vworld_road
+
+
+def test_parse_vworld_road():
+    """VWorld 도로중심선(lt_l_n3a0020000) WFS GeoJSON → 표준 도로형(centerline/lanes/width/median).
+
+    LineString→도로 1, MultiLineString→파트별 도로 N(같은 속성 상속). rdln 차로수·rvwd 폭·
+    dvyn=='CSU001' 분리대. dbf 유래 문자열 숫자 방어. 선 아님/<2점은 제외.
+    """
+    feats = [
+        {"geometry": {"type": "LineString",
+                      "coordinates": [[126.92, 35.16], [126.921, 35.161]]},
+         "properties": {"rdln": 4, "rvwd": 25.6, "dvyn": "CSU001"}},
+        {"geometry": {"type": "MultiLineString",
+                      "coordinates": [[[126.93, 35.17], [126.931, 35.17]],
+                                      [[126.94, 35.15], [126.941, 35.151]]]},
+         "properties": {"rdln": "2", "rvwd": "8.0", "dvyn": "CSU002"}},  # 문자열 방어
+        {"geometry": {"type": "LineString",           # <2점 → 제외
+                      "coordinates": [[126.95, 35.18]]},
+         "properties": {"rdln": 1}},
+        {"geometry": {"type": "Polygon",              # 선 아님 → 제외
+                      "coordinates": [[[126.92, 35.16], [126.921, 35.16],
+                                       [126.921, 35.161], [126.92, 35.16]]]},
+         "properties": {}},
+    ]
+    roads = parse_vworld_road(feats)
+    assert len(roads) == 3                             # LineString 1 + MultiLineString 파트 2
+    assert roads[0]["lanes"] == 4 and abs(roads[0]["width"] - 25.6) < 1e-6
+    assert roads[0]["median"] is True
+    assert roads[0]["centerline"][0] == (126.92, 35.16)
+    assert roads[1]["lanes"] == 2 and abs(roads[1]["width"] - 8.0) < 1e-6   # 문자열→숫자
+    assert roads[1]["median"] is False
+    assert roads[2]["lanes"] == 2                      # MultiLineString 2번째 파트도 속성 상속
+    assert parse_vworld_road([]) == []                 # 빈 결과는 빈 리스트
+
+
 from terrain_engine.sources.ngii_sidewalk import (
     load_ngii_sidewalk, parse_ngii_sidewalk)
 
