@@ -93,6 +93,59 @@ def test_drape_default_offset_constant():
     assert DRAPE_OFFSET_M == 0.15
 
 
+# 도로 안에 완전히 들어간 인도(실무자 '도로 안에 인도 포함' = 계림동 73% 겹침 재현)
+_ROAD_BIG = [(126.986, 37.5500), (126.990, 37.5500),
+             (126.990, 37.5515), (126.986, 37.5515)]
+_SIDE_IN = [(126.9872, 37.5505), (126.9888, 37.5505),
+            (126.9888, 37.5510), (126.9872, 37.5510)]
+
+
+def test_drape_sidewalk_carves_overlapping_road():
+    """priority 상호클리핑: 인도가 도로 footprint를 파냄(이중 커버 제거).
+
+    실무자 불만 '저 도로 안에 인도가 포함되어있어' — road·sidewalk가 다른 소스라 겹치는데
+    드레이프가 priority(sidewalk=-1이 road=0을 이김)를 무시하고 둘 다 같은 z에 면을 얹어
+    케이크/z파이팅이 났다. 고치면 도로가 인도만큼 파여 둘이 겹치지 않는다.
+    """
+    epsg, origin = _frame()
+    res, warns = drape_pavement(
+        [{"class": "road", "rings": [_ROAD_BIG]},
+         {"class": "sidewalk", "rings": [_SIDE_IN]}],
+        epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    meshes = {r["class"]: r["mesh"] for r in res}
+    assert set(meshes) == {"road", "sidewalk"}
+    side_area = _area2d(meshes["sidewalk"])
+    res0, _ = drape_pavement([{"class": "road", "rings": [_ROAD_BIG]}],
+                             epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    road_full = _area2d(res0[0]["mesh"])
+    road_carved = _area2d(meshes["road"])
+    assert road_carved < road_full * 0.9                 # 유의미하게 파임
+    assert abs((road_full - road_carved) - side_area) < side_area * 0.25   # 파인 만큼 ≈ 인도 면적
+
+
+def test_drape_sidewalk_lifted_above_road_by_curb():
+    """인도는 도로보다 연석(curb) 높이만큼 위로 드레이프 — '도로가 있고 인도가 그 위에'.
+
+    겹치지 않는(떨어진) 도로·인도로 z만 격리 검사.
+    """
+    from terrain_engine.pavement import CURB_LIFT_M, DRAPE_OFFSET_M
+    epsg, origin = _frame()
+    road_d = [(126.986, 37.5500), (126.987, 37.5500),
+              (126.987, 37.5505), (126.986, 37.5505)]
+    side_d = [(126.9895, 37.5510), (126.990, 37.5510),
+              (126.990, 37.5515), (126.9895, 37.5515)]
+    res, _ = drape_pavement(
+        [{"class": "road", "rings": [road_d]},
+         {"class": "sidewalk", "rings": [side_d]}],
+        epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    meshes = {r["class"]: r["mesh"] for r in res}
+    road_z = float(meshes["road"].vertices[:, 2].mean())
+    side_z = float(meshes["sidewalk"].vertices[:, 2].mean())
+    assert abs(road_z - (50.0 + DRAPE_OFFSET_M)) < 1e-6
+    assert abs(side_z - (50.0 + DRAPE_OFFSET_M + CURB_LIFT_M)) < 1e-6
+    assert side_z > road_z                               # 인도가 도로 위
+
+
 def test_drape_isolates_unexpected_exception():
     """elev_fn 예외 등 예기치 못한 오류는 링 단위로 격리(convert 중단 방지) — CRITICAL 리뷰."""
     epsg, origin = _frame()

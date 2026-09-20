@@ -9,12 +9,15 @@ import shapely
 import trimesh
 from scipy.spatial import Delaunay
 from shapely.geometry import box
+from shapely.ops import unary_union
 
 from .drape import densify_ring_ll
-from .landcover import DRAPED_CLASSES, prepare_ring_polygon
+from .landcover import CLASSES, DRAPED_CLASSES, prepare_ring_polygon
 from .project import project_xy, unproject_xy
 
 DRAPE_OFFSET_M = 0.15   # 지형 위 미세 들어올림 — z-fighting 방지(스펙 §2)
+CURB_LIFT_M = 0.15      # 인도 연석 — 도로(+0.15) 위로 추가 리프트(총 +0.30). 실무자 '도로 위에 인도'.
+CLASS_LIFT = {"sidewalk": CURB_LIFT_M}   # 클래스별 추가 리프트(연석) — 상위(priority 낮음)가 물리적으로 위.
 
 
 def _sample_z(lons, lats, elev_fn, offset):
@@ -43,7 +46,7 @@ def _prune_slivers(P2, faces, densify_m):
 
 
 def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
-                            clipbox=None, min_area=1.0):
+                            clipbox=None, min_area=1.0, subtract=None):
     """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
 
     pavement·marking 공유 헬퍼: 도로/주차 포장면과 얇은 마킹 리본이 동일 로직으로
@@ -51,10 +54,16 @@ def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
     얇은 리본을 통과시키려면 낮춘다(예: 0.02).
     성공: (mesh, None) 또는 (mesh, 비치명경고). 스킵: (None, 사유).
     clipbox=(minx,miny,maxx,maxy) 미터: 주면 폴리곤을 DEM(bbox) 범위로 클립(지형 밖 배제).
+    subtract: 미터 좌표 shapely 지오메트리. 주면 이 링에서 파냄(priority 상호클리핑 #1) —
+    difference 결과의 홀은 아래 센트로이드 필터가 자연히 비운다(이중 커버 제거).
     """
     poly, reason = prepare_ring_polygon(ring, epsg, origin)   # 공유 헬퍼(리뷰 #5)
     if poly is None:
         return None, reason
+    if subtract is not None and not subtract.is_empty:   # 상위 우선순위 면 파냄(#1) — min_area 전에
+        poly = poly.difference(subtract)
+        if poly.is_empty:
+            return None, "상위 우선순위 면에 완전히 덮임"
     if poly.area < min_area:
         return None, "면적<min_area"
     note = None
@@ -124,16 +133,38 @@ def drape_pavement(landcover, epsg, origin, elev_fn, densify_m,
 
     class ∈ DRAPED_CLASSES 항목만 처리(그 외 조용히 무시). 링 단위 격리(스킵+경고).
     clipbox=(minx,miny,maxx,maxy) 미터: 주면 폴리곤을 DEM(bbox) 범위로 클립(리뷰 #8).
+
+    priority 상호클리핑(#1): 겹치는 클래스는 CLASSES.priority(낮을수록 상위 — sidewalk=-1이
+    road=0을 이김)로 상위 면이 하위 면을 파낸다(도로 안 인도 이중 커버 제거). 상위 클래스는
+    CLASS_LIFT만큼 위로(연석) 드레이프해 '도로 위에 인도'가 된다.
     """
-    results, warnings = [], []
+    # 클래스별 footprint union(미터) 사전 계산 — 아래 상호클리핑에서 파낼 영역으로 사용.
+    class_polys = {}
     for item in landcover:
         cls = item.get("class")
         if cls not in DRAPED_CLASSES:
             continue
         for ring in item.get("rings") or []:
+            p, _ = prepare_ring_polygon(ring, epsg, origin)
+            if p is not None:
+                class_polys.setdefault(cls, []).append(p)
+    class_union = {c: unary_union(ps) for c, ps in class_polys.items()}
+
+    results, warnings = [], []
+    for item in landcover:
+        cls = item.get("class")
+        if cls not in DRAPED_CLASSES:
+            continue
+        # 이 면보다 상위(priority 더 낮음) 클래스 footprint = 파낼 영역. 상위는 연석만큼 위로.
+        winners = [u for c, u in class_union.items()
+                   if CLASSES[c]["priority"] < CLASSES[cls]["priority"]]
+        subtract = unary_union(winners) if winners else None
+        cls_offset = offset + CLASS_LIFT.get(cls, 0.0)
+        for ring in item.get("rings") or []:
             try:                               # 링 단위 격리: 나쁜 좌표 1개가 convert 중단 못 함
                 mesh, note = conform_ring_to_terrain(ring, epsg, origin, elev_fn,
-                                                     densify_m, offset, clipbox)
+                                                     densify_m, cls_offset, clipbox,
+                                                     subtract=subtract)
             except Exception:
                 warnings.append(f"포장면({cls}) 처리 실패 — 스킵")
                 continue
