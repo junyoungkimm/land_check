@@ -15,3 +15,6 @@ data/*
 
 # 비주얼 컴패니언 (브레인스토밍 목업)
 .superpowers/
+
+# macOS
+.DS_Store
