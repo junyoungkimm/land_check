@@ -35,10 +35,11 @@ def parse_vworld_sidewalk(features):
     return [{"class": "sidewalk", "rings": rings}] if rings else []
 
 
-def fetch_vworld_sidewalk(bbox, api_key, max_pages=10):
+def fetch_vworld_sidewalk(bbox, api_key, max_depth=5):
     """bbox 보도구간 fetch → 표준 sidewalk landcover(EPSG:4326 rings). (네트워크, API키)
 
     레이어가 해당 지역에 없으면 빈 리스트(정상). 폐기된 NGII SHP 다운로드 방식의 API 대체.
+    max_depth: WFS 1000건 상한 우회용 재귀 타일 분할 한계(_vworld.tile_fetch).
     """
-    feats = wfs_features(bbox, api_key, SIDEWALK_LAYER, max_pages)
+    feats = wfs_features(bbox, api_key, SIDEWALK_LAYER, max_depth)
     return parse_vworld_sidewalk(feats)

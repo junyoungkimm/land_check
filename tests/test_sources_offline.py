@@ -191,6 +191,52 @@ def test_parse_vworld_road():
     assert parse_vworld_road([]) == []                 # 빈 결과는 빈 리스트
 
 
+from terrain_engine.sources._vworld import tile_fetch
+
+
+def test_tile_fetch_no_split_under_cap():
+    """타일이 cap 미만이면 분할 없이 1회 요청 — 불필요한 재귀/요청 방지."""
+    calls = []
+
+    def fetch_tile(bbox):
+        calls.append(bbox)
+        return [{"id": "A"}, {"id": "B"}]
+
+    got = tile_fetch((0.0, 0.0, 1.0, 1.0), fetch_tile, cap=1000, max_depth=3)
+    assert len(calls) == 1                               # cap 미만 → 분할 안 함
+    assert {f["id"] for f in got} == {"A", "B"}
+
+
+def test_tile_fetch_recurses_and_dedups_when_capped():
+    """cap에 걸려 잘린 타일은 4분할 재귀로 완전 수집, feature id로 dedup.
+
+    VWorld WFS는 STARTINDEX 페이징 미지원(오프셋 무시+과대 STARTINDEX는 에러) — 상한(1000)에
+    걸린 타일은 조용히 잘리므로 bbox 재귀 분할이 유일한 완전수집 경로(계림동 도로 1000→1164 재현).
+    y축은 데이터가 없어 분할해도 같은 점이 양쪽 타일에 걸림 → id dedup 필수.
+    """
+    pts = [{"id": i, "x": 0.05 + 0.1 * i} for i in range(10)]   # x=0.05..0.95, cap 초과
+
+    def fetch_tile(bbox):
+        lo, _la, hi, _ha = bbox
+        inside = [p for p in pts if lo <= p["x"] < hi]
+        return inside[:3]                                # 서버 상한 3 모사(초과분 잘림)
+
+    got = tile_fetch((0.0, 0.0, 1.0, 1.0), fetch_tile, cap=3, max_depth=6)
+    assert {f["id"] for f in got} == {p["id"] for p in pts}    # 잘림 복구·전부 수집
+
+
+def test_tile_fetch_stops_at_max_depth():
+    """극단 밀도로 끝까지 cap이면 max_depth에서 멈춘다(무한재귀·폭주 방어) — 예외 없이 반환."""
+    seq = [0]
+
+    def fetch_tile(bbox):
+        seq[0] += 1
+        return [{"id": f"{seq[0]}-{k}"} for k in range(3)]     # 항상 cap=3(절대 안 줄어듦)
+
+    got = tile_fetch((0.0, 0.0, 1.0, 1.0), fetch_tile, cap=3, max_depth=2)
+    assert isinstance(got, list) and len(got) > 0            # 터지지 않고 종료
+
+
 def test_derive_landcover_from_cadastre():
     """표준 cadastre 리스트([{"boundary","jibun"}]) 재활용 — 지목 파생(스펙 §2)."""
     cad = [

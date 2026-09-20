@@ -61,10 +61,11 @@ def parse_vworld_road(features):
     return roads
 
 
-def fetch_vworld_road(bbox, api_key, max_pages=10):
+def fetch_vworld_road(bbox, api_key, max_depth=5):
     """bbox 도로중심선 fetch → 표준 도로 리스트(EPSG:4326). (네트워크, API키)
 
     레이어가 해당 지역에 없으면 빈 리스트(정상). 폐기된 NGII SHP 다운로드 방식의 API 대체.
+    max_depth: WFS 1000건 상한 우회용 재귀 타일 분할 한계(_vworld.tile_fetch).
     """
-    feats = wfs_features(bbox, api_key, ROAD_LAYER, max_pages)
+    feats = wfs_features(bbox, api_key, ROAD_LAYER, max_depth)
     return parse_vworld_road(feats)
