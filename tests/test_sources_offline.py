@@ -126,6 +126,35 @@ def test_parse_vworld_landcover():
     assert parse_vworld_landcover([], "road") == []   # 빈 결과는 빈 리스트
 
 
+from terrain_engine.sources.vworld_sidewalk import parse_vworld_sidewalk
+
+
+def test_parse_vworld_sidewalk():
+    """VWorld 보도구간(lt_c_a4subsidiarysection) WFS GeoJSON → 표준 landcover(class=sidewalk).
+
+    보도구간은 이미 면(MultiPolygon)이라 폭 buffer 불필요 — Polygon/MultiPolygon 외곽 링만.
+    """
+    feats = [
+        {"geometry": {"type": "MultiPolygon",
+                      "coordinates": [[[[126.92, 35.16], [126.921, 35.16],
+                                        [126.921, 35.161], [126.92, 35.16]]],
+                                      [[[126.93, 35.17], [126.931, 35.17],
+                                        [126.931, 35.171], [126.93, 35.17]]]]},
+         "properties": {"name": "보도"}},
+        {"geometry": {"type": "Polygon",
+                      "coordinates": [[[126.94, 35.15], [126.941, 35.15],
+                                       [126.941, 35.151], [126.94, 35.15]]]},
+         "properties": {"name": "보도"}},
+        {"geometry": {"type": "LineString",           # 폴리곤 아님 → 제외
+                      "coordinates": [[126.92, 35.16], [126.921, 35.161]]}},
+    ]
+    lc = parse_vworld_sidewalk(feats)
+    assert len(lc) == 1 and lc[0]["class"] == "sidewalk"
+    assert len(lc[0]["rings"]) == 3                    # MultiPolygon 파트 2 + Polygon 1
+    assert lc[0]["rings"][0][0] == (126.92, 35.16)
+    assert parse_vworld_sidewalk([]) == []             # 빈 결과는 빈 리스트
+
+
 from terrain_engine.sources.ngii_sidewalk import (
     load_ngii_sidewalk, parse_ngii_sidewalk)
 
