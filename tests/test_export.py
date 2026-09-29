@@ -181,6 +181,26 @@ def test_siteplan_dxf_includes_landcover_class_polygons(tmp_path):
     assert g[0].closed                                    # 닫힌 폴리곤(면 경계)
 
 
+def test_colorplan_dxf_hatch_fills(tmp_path):
+    """2D 채색 평면 — 클래스별 SOLID HATCH(삼각형 없는 클린 색면). 실무자 '탑뷰 채색' 파일."""
+    from terrain_engine.export import export_colorplan_dxf
+    road = trimesh.Trimesh(vertices=[[0, 0, 1], [10, 0, 1], [10, 2, 1], [0, 2, 1]],
+                           faces=[[0, 1, 2], [0, 2, 3]])
+    pavements = [{"class": "road", "mesh": road}]
+    lc = {"green": [[(0, 5), (10, 5), (10, 10), (0, 10)]]}
+    bld = [{"footprint_2d": [(0, 20), (5, 20), (5, 25), (0, 25)], "holes_2d": []}]
+    path = export_colorplan_dxf(bld, pavements, lc, str(tmp_path),
+                                extent=(-1, -1, 30, 30))
+    doc = ezdxf.readfile(path)
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"ROAD", "GREEN", "BUILDING", "GROUND"} <= layers
+    hatches = [e for e in doc.modelspace() if e.dxftype() == "HATCH"]
+    hl = {h.dxf.layer for h in hatches}
+    assert {"ROAD", "GREEN", "BUILDING"} <= hl              # 클래스별 색면
+    road_h = [h for h in hatches if h.dxf.layer == "ROAD"][0]
+    assert tuple(road_h.rgb) == (74, 74, 74)               # 도로 채움색
+
+
 def test_siteplan_label_inside_concave_parcel(tmp_path):
     """오목(L자) 필지의 지번 라벨은 폴리곤 내부에 놓인다(정점 평균은 밖으로 샐 수 있음)."""
     from shapely.geometry import Point, Polygon

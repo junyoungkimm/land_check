@@ -145,6 +145,10 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         files["siteplan_dxf"] = export_mod.export_siteplan_dxf(
             bld_results, parcels, contours, options.out_dir,
             pavements=pavements, landcover_polys=landcover_polys)
+    if "colorplan_dxf" in options.formats:         # 2D 채색 평면(클린 색면, 삼각형 없음)
+        extent = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
+        files["colorplan_dxf"] = export_mod.export_colorplan_dxf(
+            bld_results, pavements, landcover_polys, options.out_dir, extent=extent)
     report.files = files
 
     # 6. 검증

@@ -299,6 +299,54 @@ _PAVE_ACI = {"road": 8, "sidewalk": 30, "parking": 9,
              "marking_white": 7, "marking_yellow": 2}
 # 피복 분류 클래스(녹지·하천·산림) → 클린 폴리곤 레이어 색(ACI).
 _LC_ACI = {"green": 3, "water": 5, "forest": 94}
+# 2D 채색 평면 HATCH 채움색(RGB) — 실무자 '탑뷰 채색'용(자리표시, 실무자가 map 교체).
+_COLORPLAN_RGB = {
+    "ground": (236, 233, 226), "green": (127, 192, 106), "water": (74, 163, 224),
+    "forest": (46, 125, 50), "road": (74, 74, 74), "sidewalk": (224, 176, 122),
+    "parking": (138, 138, 138), "building": (185, 179, 168),
+}
+
+
+def export_colorplan_dxf(buildings, pavements, landcover_polys, out_dir, extent=None):
+    """2D 채색 평면 — 클래스별 SOLID HATCH(클린 경계·삼각형 없음). 실무자 '탑뷰 채색' 파일. -> path
+
+    삼각 메쉬(mesh_dxf) 대체: 도로·인도(드레이프 footprint)·녹지·하천(원본 링)·건물(풋프린트)을
+    클래스별 색면(HATCH)으로. 색은 자리표시 — 실무자가 클래스별 map 적용. 가벼운 순수 2D.
+    """
+    pavements = pavements or []
+    landcover_polys = landcover_polys or {}
+    p = os.path.join(out_dir, "terrain_colorplan.dxf")
+    doc = _new_dxf()
+    msp = doc.modelspace()
+    seen = set()
+
+    def _hatch(points, layer, cls, holes=None):
+        if layer not in seen:
+            doc.layers.add(layer)
+            seen.add(layer)
+        h = msp.add_hatch()
+        h.dxf.layer = layer
+        h.rgb = _COLORPLAN_RGB.get(cls, (200, 200, 200))
+        h.paths.add_polyline_path(points, is_closed=True, flags=1)   # 외곽
+        for hole in (holes or []):
+            h.paths.add_polyline_path(hole, is_closed=True, flags=0)  # 홀
+
+    if extent:                                     # 배경 ground(대상지 사각형)
+        x0, y0, x1, y1 = extent
+        _hatch([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], "GROUND", "ground")
+    for cls, rings in landcover_polys.items():     # 녹지·하천·산림(원본 클린 경계)
+        for ring in rings:
+            _hatch(list(ring), cls.upper(), cls)
+    for cls, geom in _pavement_footprints_2d(pavements).items():   # 도로·인도·주차
+        polys = geom.geoms if geom.geom_type == "MultiPolygon" else [geom]
+        for pg in polys:
+            _hatch(list(pg.exterior.coords), cls.upper(), cls,
+                   holes=[list(i.coords) for i in pg.interiors])
+    for b in buildings:                            # 건물 풋프린트(+홀)
+        _hatch(list(b["footprint_2d"]), "BUILDING", "building",
+               holes=[list(h) for h in (b.get("holes_2d") or [])])
+    doc.saveas(p)
+    return p
 
 
 def _pavement_footprints_2d(pavements):
