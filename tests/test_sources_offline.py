@@ -129,29 +129,61 @@ def test_parse_vworld_landcover():
 from terrain_engine.sources.vworld_sidewalk import parse_vworld_sidewalk
 
 
-def test_parse_vworld_sidewalk():
-    """VWorld 보도구간(lt_c_a4subsidiarysection) WFS GeoJSON → 표준 landcover(class=sidewalk).
+def _lonlat_extent(ring):
+    lons = [p[0] for p in ring]
+    lats = [p[1] for p in ring]
+    return max(lons) - min(lons), max(lats) - min(lats)
 
-    보도구간은 이미 면(MultiPolygon)이라 폭 buffer 불필요 — Polygon/MultiPolygon 외곽 링만.
+
+def test_parse_vworld_sidewalk_buffers_인도_line_to_strip():
+    """수치지형도 인도(lt_l_n3a0033320) WFS 선형 → 폭 buffer로 얇은 띠 폴리곤(실무자 데이터).
+
+    가로 선(126.92→126.922, 위도 고정)을 기본폭 2m로 buffer → 닫힌 띠 링.
+    lon 범위≈선 길이, lat 범위≈폭(미터→도, 얇음). 도로변 인도 = 도로 따라 얇은 띠.
     """
     feats = [
-        {"geometry": {"type": "MultiPolygon",
-                      "coordinates": [[[[126.92, 35.16], [126.921, 35.16],
-                                        [126.921, 35.161], [126.92, 35.16]]],
-                                      [[[126.93, 35.17], [126.931, 35.17],
-                                        [126.931, 35.171], [126.93, 35.17]]]]},
-         "properties": {"name": "보도"}},
-        {"geometry": {"type": "Polygon",
-                      "coordinates": [[[126.94, 35.15], [126.941, 35.15],
-                                       [126.941, 35.151], [126.94, 35.15]]]},
-         "properties": {"name": "보도"}},
-        {"geometry": {"type": "LineString",           # 폴리곤 아님 → 제외
-                      "coordinates": [[126.92, 35.16], [126.921, 35.161]]}},
+        {"geometry": {"type": "LineString",
+                      "coordinates": [[126.92, 35.16], [126.922, 35.16]]},
+         "properties": {"kind_nm": "인도", "widt": 0}},
     ]
     lc = parse_vworld_sidewalk(feats)
     assert len(lc) == 1 and lc[0]["class"] == "sidewalk"
-    assert len(lc[0]["rings"]) == 3                    # MultiPolygon 파트 2 + Polygon 1
-    assert lc[0]["rings"][0][0] == (126.92, 35.16)
+    assert len(lc[0]["rings"]) == 1
+    ring = lc[0]["rings"][0]
+    assert ring[0] == ring[-1]                         # 닫힌 링(폴리곤)
+    assert len(ring) >= 4
+    dlon, dlat = _lonlat_extent(ring)
+    assert 0.0015 < dlon < 0.0025                      # 선 길이(~180m) 근방
+    assert 0 < dlat < 0.0003                           # 폭(~2m)만큼만 얇게 두꺼움
+
+
+def test_parse_vworld_sidewalk_excludes_자전거도로():
+    """kind_nm=='인도'만 sidewalk — 자전거도로는 실무자 4클래스(도로/인도/녹지/하천) 밖이라 제외."""
+    feats = [
+        {"geometry": {"type": "LineString",
+                      "coordinates": [[126.92, 35.16], [126.922, 35.16]]},
+         "properties": {"kind_nm": "인도", "widt": 0}},
+        {"geometry": {"type": "LineString",
+                      "coordinates": [[126.93, 35.17], [126.932, 35.17]]},
+         "properties": {"kind_nm": "자전거도로", "widt": 0}},
+    ]
+    lc = parse_vworld_sidewalk(feats)
+    assert len(lc) == 1
+    assert len(lc[0]["rings"]) == 1                    # 인도 1개만(자전거 제외)
+
+
+def test_parse_vworld_sidewalk_multilinestring_parts():
+    """MultiLineString 인도 → 파트별 띠 링 N개."""
+    feats = [
+        {"geometry": {"type": "MultiLineString",
+                      "coordinates": [[[126.92, 35.16], [126.922, 35.16]],
+                                      [[126.93, 35.17], [126.932, 35.17]]]},
+         "properties": {"kind_nm": "인도", "widt": 0}},
+    ]
+    lc = parse_vworld_sidewalk(feats)
+    assert len(lc) == 1
+    assert len(lc[0]["rings"]) == 2
+
     assert parse_vworld_sidewalk([]) == []             # 빈 결과는 빈 리스트
 
 

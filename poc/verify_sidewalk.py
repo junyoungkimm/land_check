@@ -1,8 +1,8 @@
-"""보도(sidewalk) 수용 테스트 — VWorld WFS 보도구간 end-to-end.
+"""보도(인도) 수용 테스트 — VWorld WFS 수치지형도 인도 end-to-end.
 
-VWorld WFS lt_c_a4subsidiarysection(보도구간) → fetch_vworld_sidewalk(bbox, key) →
-표준 sidewalk landcover → convert → 지형 위 크리스프 드레이프 면(도로와 동형).
-보도구간은 이미 면이라 폭 buffer 불필요.
+VWorld WFS lt_l_n3a0033320(수치지형도 인도, 선형) → fetch_vworld_sidewalk(bbox, key) →
+폭 buffer로 도로변 얇은 띠 폴리곤 → convert → 지형 위 크리스프 드레이프 면(도로와 동형).
+실무자가 쓰는 데이터(도로변 조밀). 구 보도구간(lt_c_a4subsidiarysection)에서 교체(2026-09-29).
 
 VWORLD_KEY(환경변수) + terrarium DEM(무키, 네트워크) 필요 → CI와 분리된 로컬 게이트.
 대상지 = 계림동 금호타운(데모 기본). WFS는 bbox 질의라 박스 전역 보도가 유입된다.
@@ -59,7 +59,7 @@ def main():
                            and (sz.max() <= base_z.max() + 1.0))
 
     checks = []
-    checks.append(("VWorld WFS 보도구간 → 표준 sidewalk 링 로드", n_rings > 0))
+    checks.append(("VWorld WFS 수치지형도 인도 → 표준 sidewalk 링 로드", n_rings > 0))
     checks.append(("계림동 박스 내 보도 드레이프 수용(클립 후)", r.n_pavement_polys > 0))
     checks.append(("obj Scene에 SIDEWALK 지오메트리", "SIDEWALK" in names))
     checks.append(("obj에 지형 TERRAIN 동반", any(n.startswith("TERRAIN") for n in names)))
