@@ -118,6 +118,45 @@ def test_convert_sidewalk_end_to_end(synthetic_dem, tmp_path):
     assert "SIDEWALK" in sc.geometry               # 크리스프 드레이프 면
 
 
+def test_convert_flatten_produces_flat_terrain(synthetic_dem, tmp_path):
+    """flatten=True → 지형 대지가 평평(정점 z 단일값). 실무자 '대지는 평평하게'."""
+    flat = convert(synthetic_dem, BBOX,
+                   Options(out_dir=str(tmp_path / "f"), grid=40, formats=("obj",),
+                           flatten=True))
+    real = convert(synthetic_dem, BBOX,
+                   Options(out_dir=str(tmp_path / "r"), grid=40, formats=("obj",)))
+    fz = trimesh.load(flat.files["obj"]).vertices[:, 2]
+    rz = trimesh.load(real.files["obj"]).vertices[:, 2]
+    assert np.ptp(fz) < 1e-6                        # 평탄: z 범위 ≈ 0
+    assert np.ptp(rz) > 100.0                       # 실제: 가우시안 언덕(50~250m)
+    assert flat.n_triangles == real.n_triangles     # xy 삼각분할 불변(z만 변경)
+
+
+def test_convert_flatten_keeps_building_height(synthetic_dem, tmp_path):
+    """flatten=True라도 건물은 높이 유지(평평한 대지 위로 압출). 지형만 눕힌다."""
+    opt = Options(out_dir=str(tmp_path), grid=40, formats=("obj",), flatten=True)
+    r = convert(synthetic_dem, BBOX, opt, buildings=SYN_BUILDINGS)
+    z = trimesh.load(r.files["obj"]).vertices[:, 2]  # 지형(평평)+건물 병합
+    bare = convert(synthetic_dem, BBOX,
+                   Options(out_dir=str(tmp_path / "b"), grid=40, formats=("obj",),
+                           flatten=True))            # 건물 없는 평탄 대지
+    # 평탄 대지는 z≈0, 건물 있으면 그 위로 솟아 z 범위 = 건물 높이대(200m 언덕 아님)
+    assert np.ptp(trimesh.load(bare.files["obj"]).vertices[:, 2]) < 1e-6
+    assert 3.0 < np.ptp(z) < 60.0                    # 건물 높이만큼만(≥1층, 언덕 아님)
+
+
+def test_convert_flatten_suppresses_contours(synthetic_dem, tmp_path):
+    """flatten=True → 등고선 자동 0개(zmin==zmax). 2D 높이 표시가 함께 꺼진다."""
+    flat = convert(synthetic_dem, BBOX,
+                   Options(out_dir=str(tmp_path / "f"), grid=40,
+                           formats=("obj", "contour_dxf"), flatten=True))
+    real = convert(synthetic_dem, BBOX,
+                   Options(out_dir=str(tmp_path / "r"), grid=40,
+                           formats=("obj", "contour_dxf")))
+    assert flat.n_contours == 0
+    assert real.n_contours > 0                      # 대조: 실제 지형은 등고선 생성
+
+
 def test_convert_landcover_skips_non_dict_items(synthetic_dem, tmp_path):
     """피복 리스트에 dict 아닌 항목이 섞여도 convert 중단 없이 스킵+경고(격리 철학) — A4."""
     opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,

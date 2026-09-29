@@ -4,6 +4,8 @@
 """
 import os
 
+import numpy as np
+
 from . import building as building_mod
 from . import cadastre as cadastre_mod
 from . import contour as contour_mod
@@ -37,6 +39,12 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     LO, LA, Z, warns = source_mod.load_dem(dem_source, bbox, grid=options.grid)
     report.warnings.extend(warns)
     grid = Z.shape[0]
+
+    # 1b. 평탄화(옵션) — 대지 z를 최저고도 상수로. Z가 메쉬·elev_fn·등고선의 단일 소스라
+    # 여기 한 곳만 눌러도 전부 반응: 지형/드레이프/지적 평평, 건물은 base 위로 높이 유지,
+    # 등고선은 zmin==zmax라 자동 0개. xy는 불변(실무자 'xy 정확·height off'). (스펙 확장)
+    if options.flatten:
+        Z = np.full_like(Z, float(Z.min()))
 
     # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유)
     lon_center = (bbox[0] + bbox[2]) / 2.0
