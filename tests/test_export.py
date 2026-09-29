@@ -162,6 +162,25 @@ def test_siteplan_dxf_includes_pavement_layers(tmp_path):
     assert len(pts) >= 4
 
 
+def test_siteplan_dxf_includes_landcover_class_polygons(tmp_path):
+    """siteplan에 녹지·하천 클린 벡터 폴리곤 레이어 — 삼각분류 지그재그 아닌 원본 경계.
+
+    실무자: 삼각 메쉬 경계가 지그재그라 못 씀 → 클래스별 클린 폴리곤(라인)이 필요.
+    """
+    green = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    water = [(20, 0), (30, 0), (30, 5), (20, 5)]
+    lc = {"green": [green], "water": [water]}
+    path = export_siteplan_dxf([], [], [], str(tmp_path), landcover_polys=lc)
+    doc = ezdxf.readfile(path)
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"GREEN", "WATER"} <= layers
+    ms = doc.modelspace()
+    g = [e for e in ms if e.dxftype() == "LWPOLYLINE" and e.dxf.layer == "GREEN"]
+    w = [e for e in ms if e.dxftype() == "LWPOLYLINE" and e.dxf.layer == "WATER"]
+    assert len(g) >= 1 and len(w) >= 1
+    assert g[0].closed                                    # 닫힌 폴리곤(면 경계)
+
+
 def test_siteplan_label_inside_concave_parcel(tmp_path):
     """오목(L자) 필지의 지번 라벨은 폴리곤 내부에 놓인다(정점 평균은 밖으로 샐 수 있음)."""
     from shapely.geometry import Point, Polygon

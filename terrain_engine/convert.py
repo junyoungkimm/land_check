@@ -61,6 +61,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     # 4. 피복·건물·지적 레이어 (선택)
     face_classes = None
     pavements = []
+    landcover_polys = {}       # 녹지·하천 클린 2D 폴리곤(siteplan용, 삼각분류 지그재그 대신 원본 경계)
     elev_fn = drape_mod.make_elevation_fn(bbox, Z)
     if landcover:
         # dict 아닌 항목은 스킵+경고(격리 철학 — 나쁜 항목 1개가 convert 중단 못 함, A4)
@@ -86,6 +87,25 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
             draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
         report.warnings.extend(pwarns)
         report.n_pavement_polys = len(pavements)
+        # 녹지·하천·산림: 삼각분류(지그재그)와 별개로 원본 링을 미터 클린 폴리곤화(siteplan용).
+        # 실무자 '선에 맞게 잘라서' — bbox 클립 후 벡터 경계 그대로.
+        from shapely.geometry import box as _box
+        clip_rect = _box(*clipbox)
+        for it in classify_items:
+            cls = it.get("class")
+            if cls not in ("green", "water", "forest"):
+                continue
+            for ring in it.get("rings", []):
+                poly, _reason = landcover_mod.prepare_ring_polygon(ring, epsg, origin)
+                if poly is None:
+                    continue
+                poly = poly.intersection(clip_rect)
+                if poly.is_empty:
+                    continue
+                for pg in (poly.geoms if poly.geom_type == "MultiPolygon" else [poly]):
+                    if pg.geom_type == "Polygon" and not pg.is_empty:
+                        landcover_polys.setdefault(cls, []).append(
+                            list(pg.exterior.coords))
     if roads:
         mclip = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
         markings, mwarns = marking_mod.generate_markings(
@@ -123,7 +143,8 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         files["contour_dxf"] = export_mod.export_contour_dxf(contours, options.out_dir)
     if "siteplan_dxf" in options.formats:
         files["siteplan_dxf"] = export_mod.export_siteplan_dxf(
-            bld_results, parcels, contours, options.out_dir, pavements=pavements)
+            bld_results, parcels, contours, options.out_dir,
+            pavements=pavements, landcover_polys=landcover_polys)
     report.files = files
 
     # 6. 검증

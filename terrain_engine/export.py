@@ -297,6 +297,8 @@ def export_contour_dxf(contours, out_dir):
 # 드레이프 클래스 → siteplan DXF 레이어 색(ACI). 실무자 CAD 도면용(도로·인도·주차·마킹).
 _PAVE_ACI = {"road": 8, "sidewalk": 30, "parking": 9,
              "marking_white": 7, "marking_yellow": 2}
+# 피복 분류 클래스(녹지·하천·산림) → 클린 폴리곤 레이어 색(ACI).
+_LC_ACI = {"green": 3, "water": 5, "forest": 94}
 
 
 def _pavement_footprints_2d(pavements):
@@ -318,20 +320,28 @@ def _pavement_footprints_2d(pavements):
     return out
 
 
-def export_siteplan_dxf(buildings, parcels, contours, out_dir, pavements=None):
-    """2D 배치도: 건물 풋프린트(+홀) + 지적 경계 + 지번 TEXT + 등고선 + 도로·인도 외곽. -> path
+def export_siteplan_dxf(buildings, parcels, contours, out_dir,
+                        pavements=None, landcover_polys=None):
+    """2D 배치도: 건물+지적+지번+등고선 + 도로·인도 외곽 + 녹지·하천 클린 폴리곤. -> path
 
-    pavements(드레이프 면 [{"class","mesh"}])를 주면 클래스별 2D 외곽선 레이어(ROAD·SIDEWALK…)
-    추가 — 실무자 CAD 도면 스타일(도로·인도·지적·건물 한 도면).
+    pavements(드레이프 면 [{"class","mesh"}]) → 클래스별 2D 외곽선(ROAD·SIDEWALK…).
+    landcover_polys({cls: [ring_2d,...]}, 미터) → 녹지·하천 클린 벡터 폴리곤(GREEN·WATER…).
+    실무자 CAD 도면 스타일(4클래스+건물+지적, 삼각 지그재그 아닌 원본 경계선).
     """
     from shapely.geometry import Polygon  # 지역 import — 라벨 내부점 계산용
     pavements = pavements or []
+    landcover_polys = landcover_polys or {}
     p = os.path.join(out_dir, "terrain_siteplan.dxf")
     doc = _new_dxf()
     for name, color in [("BUILDING", 3), ("CADASTRE", 2), ("CADASTRE_LABEL", 4),
                         ("CONTOUR_MINOR", 8), ("CONTOUR_MAJOR", 1)]:
         doc.layers.add(name, color=color)
     msp = doc.modelspace()
+    for cls, rings in landcover_polys.items():         # 녹지·하천 클린 폴리곤(원본 경계)
+        name = cls.upper()
+        doc.layers.add(name, color=_LC_ACI.get(cls, 3))
+        for ring in rings:
+            msp.add_lwpolyline(ring, close=True).dxf.layer = name
     pave_fp = _pavement_footprints_2d(pavements)
     for cls, geom in pave_fp.items():                  # 도로·인도 외곽선(클래스별 레이어)
         name = cls.upper()
