@@ -144,6 +144,7 @@ def test_drape_sidewalk_lifted_above_road_by_curb():
     assert abs(road_z - (50.0 + DRAPE_OFFSET_M)) < 1e-6
     assert abs(side_z - (50.0 + DRAPE_OFFSET_M + CURB_LIFT_M)) < 1e-6
     assert side_z > road_z                               # 인도가 도로 위
+    assert abs((side_z - road_z) - 0.14) < 1e-6          # 실무자 확정: 인도 도로보다 140mm 위
 
 
 def test_drape_isolates_unexpected_exception():

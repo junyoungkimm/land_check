@@ -16,7 +16,7 @@ from .landcover import CLASSES, DRAPED_CLASSES, prepare_ring_polygon
 from .project import project_xy, unproject_xy
 
 DRAPE_OFFSET_M = 0.15   # 지형 위 미세 들어올림 — z-fighting 방지(스펙 §2)
-CURB_LIFT_M = 0.15      # 인도 연석 — 도로(+0.15) 위로 추가 리프트(총 +0.30). 실무자 '도로 위에 인도'.
+CURB_LIFT_M = 0.14      # 인도 연석 — 도로보다 140mm 위(실무자 확정 2026-09-29: 도로 0·인도 140).
 CLASS_LIFT = {"sidewalk": CURB_LIFT_M}   # 클래스별 추가 리프트(연석) — 상위(priority 낮음)가 물리적으로 위.
 
 
