@@ -123,7 +123,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         files["contour_dxf"] = export_mod.export_contour_dxf(contours, options.out_dir)
     if "siteplan_dxf" in options.formats:
         files["siteplan_dxf"] = export_mod.export_siteplan_dxf(
-            bld_results, parcels, contours, options.out_dir)
+            bld_results, parcels, contours, options.out_dir, pavements=pavements)
     report.files = files
 
     # 6. 검증

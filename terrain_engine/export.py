@@ -294,15 +294,53 @@ def export_contour_dxf(contours, out_dir):
     return p
 
 
-def export_siteplan_dxf(buildings, parcels, contours, out_dir):
-    """2D 배치도: 건물 풋프린트(+홀) + 지적 경계 + 지번 TEXT + 등고선. -> path"""
+# 드레이프 클래스 → siteplan DXF 레이어 색(ACI). 실무자 CAD 도면용(도로·인도·주차·마킹).
+_PAVE_ACI = {"road": 8, "sidewalk": 30, "parking": 9,
+             "marking_white": 7, "marking_yellow": 2}
+
+
+def _pavement_footprints_2d(pavements):
+    """드레이프 면 [{"class","mesh"}] → {cls: shapely (Multi)Polygon} 2D 외곽(xy union).
+
+    드레이프 메쉬는 지형 순응 3D 삼각망 → z 버리고 삼각형 union으로 클래스 footprint 복원
+    (#1 carve 반영된 최종 형상). 평면도용 클린 외곽선.
+    """
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    out = {}
+    for cls, pmesh in _merge_pavements(pavements).items():
+        v = pmesh.vertices[:, :2]
+        tris = [Polygon(v[f]) for f in pmesh.faces]
+        tris = [t for t in tris if t.is_valid and t.area > 1e-9]
+        geom = unary_union(tris)
+        if not geom.is_empty:
+            out[cls] = geom
+    return out
+
+
+def export_siteplan_dxf(buildings, parcels, contours, out_dir, pavements=None):
+    """2D 배치도: 건물 풋프린트(+홀) + 지적 경계 + 지번 TEXT + 등고선 + 도로·인도 외곽. -> path
+
+    pavements(드레이프 면 [{"class","mesh"}])를 주면 클래스별 2D 외곽선 레이어(ROAD·SIDEWALK…)
+    추가 — 실무자 CAD 도면 스타일(도로·인도·지적·건물 한 도면).
+    """
     from shapely.geometry import Polygon  # 지역 import — 라벨 내부점 계산용
+    pavements = pavements or []
     p = os.path.join(out_dir, "terrain_siteplan.dxf")
     doc = _new_dxf()
     for name, color in [("BUILDING", 3), ("CADASTRE", 2), ("CADASTRE_LABEL", 4),
                         ("CONTOUR_MINOR", 8), ("CONTOUR_MAJOR", 1)]:
         doc.layers.add(name, color=color)
     msp = doc.modelspace()
+    pave_fp = _pavement_footprints_2d(pavements)
+    for cls, geom in pave_fp.items():                  # 도로·인도 외곽선(클래스별 레이어)
+        name = cls.upper()
+        doc.layers.add(name, color=_PAVE_ACI.get(cls, 8))
+        polys = geom.geoms if geom.geom_type == "MultiPolygon" else [geom]
+        for pg in polys:
+            msp.add_lwpolyline(list(pg.exterior.coords), close=True).dxf.layer = name
+            for interior in pg.interiors:
+                msp.add_lwpolyline(list(interior.coords), close=True).dxf.layer = name
     for b in buildings:
         msp.add_lwpolyline(b["footprint_2d"], close=True).dxf.layer = "BUILDING"
         for hole in b.get("holes_2d", []):

@@ -142,6 +142,26 @@ def test_siteplan_dxf(tmp_path):
     assert len(lw) >= 3   # 건물 풋프린트 + 지적 경계 + 등고선
 
 
+def test_siteplan_dxf_includes_pavement_layers(tmp_path):
+    """siteplan에 도로·인도 2D 외곽선 레이어 추가 — 실무자 CAD 도면 스타일(도로·인도·지적·건물)."""
+    road = trimesh.Trimesh(vertices=[[0, 0, 1], [10, 0, 1], [10, 2, 1], [0, 2, 1]],
+                           faces=[[0, 1, 2], [0, 2, 3]])
+    sw = trimesh.Trimesh(vertices=[[0, 3, 1], [10, 3, 1], [10, 4, 1], [0, 4, 1]],
+                         faces=[[0, 1, 2], [0, 2, 3]])
+    pavements = [{"class": "road", "mesh": road}, {"class": "sidewalk", "mesh": sw}]
+    path = export_siteplan_dxf([], [], [], str(tmp_path), pavements=pavements)
+    doc = ezdxf.readfile(path)
+    layers = {ly.dxf.name for ly in doc.layers}
+    assert {"ROAD", "SIDEWALK"} <= layers
+    ms = doc.modelspace()
+    road_pl = [e for e in ms if e.dxftype() == "LWPOLYLINE" and e.dxf.layer == "ROAD"]
+    sw_pl = [e for e in ms if e.dxftype() == "LWPOLYLINE" and e.dxf.layer == "SIDEWALK"]
+    assert len(road_pl) >= 1 and len(sw_pl) >= 1
+    # 2D 외곽선(z 없이) — 도로 사각 외곽 꼭짓점 수 확인(폐합)
+    pts = road_pl[0].get_points()
+    assert len(pts) >= 4
+
+
 def test_siteplan_label_inside_concave_parcel(tmp_path):
     """오목(L자) 필지의 지번 라벨은 폴리곤 내부에 놓인다(정점 평균은 밖으로 샐 수 있음)."""
     from shapely.geometry import Point, Polygon
