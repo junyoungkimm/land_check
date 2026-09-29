@@ -26,7 +26,7 @@ BBOX = (126.9155, 35.1589, 126.9265, 35.1679)  # 계림동 금호타운 (~1km)
 def main():
     key = os.environ.get("VWORLD_KEY")
     if not key:
-        print("VWORLD_KEY 환경변수 필요 — VWorld WFS 보도구간 fetch에 사용")
+        print("VWORLD_KEY 환경변수 필요 — VWorld WFS 수치지형도 인도 fetch에 사용")
         return 2
 
     sidewalk = fetch_vworld_sidewalk(BBOX, key)  # 표준 landcover(EPSG:4326)

@@ -13,7 +13,7 @@
 
 소스 = VWorld WFS 전량:
   fetch_vworld_landcover(bbox, key) → road/parking/green(피복)
-  fetch_vworld_sidewalk(bbox, key)  → sidewalk(보도구간)
+  fetch_vworld_sidewalk(bbox, key)  → sidewalk(수치지형도 인도)
 둘을 한 landcover 리스트로 합쳐 convert → drape_pavement가 상호클리핑.
 
 VWORLD_KEY(환경변수) + terrarium DEM(무키, 네트워크) 필요 → CI와 분리된 로컬 게이트.
@@ -104,7 +104,7 @@ def main():
 
     checks = []
     checks.append(("VWorld 피복 도로 폴리곤 로드", road_rings > 0))
-    checks.append(("VWorld 보도구간 로드", sw_rings > 0))
+    checks.append(("VWorld 수치지형도 인도 로드", sw_rings > 0))
     checks.append(("combined obj에 ROAD + SIDEWALK 동반", road_comb is not None and sw_comb is not None))
     # carve: 겹침이 있으면 도로가 파여야 한다(combined < baseline).
     checks.append(("carve — 인도가 도로 면적 파냄(combined<baseline)", carved > 1.0))

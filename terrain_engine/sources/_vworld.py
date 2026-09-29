@@ -5,7 +5,7 @@ Data API(/req/data): status 3분기 — OK=데이터, NOT_FOUND=정상 빈 결�
 만료·무효)를 NOT_FOUND(정상 빈 지역)와 구분 못 하고 모델을 통째로 비웠다(A4 백로그).
 (buildings·cadastre·landcover 공용)
 
-WFS(/req/wfs): Data API가 서빙 안 하는 정밀도로지도 레이어(보도구간·도로중심선)용. GeoJSON을
+WFS(/req/wfs): Data API가 서빙 안 하는 수치지형도 N3A 레이어(인도·도로중심선)용. GeoJSON을
 직접 파싱하며 wfs_features가 페이징을 담당. (vworld_sidewalk·vworld_road 공용)
 """
 import json
