@@ -45,6 +45,48 @@ def _prune_slivers(P2, faces, densify_m):
     return faces[~sliver]
 
 
+def clean_footprint(ring, epsg, origin, clipbox=None, min_area=1.0,
+                    subtract=None, smooth_deg=0.0):
+    """링 → 클린 미터 폴리곤(prepare→#1 carve→bbox 클립→선형 스무딩). 드레이프·슬래브 공유.
+
+    성공: (Polygon, note|None). 스킵: (None, 사유).
+    """
+    poly, reason = prepare_ring_polygon(ring, epsg, origin)
+    if poly is None:
+        return None, reason
+    if subtract is not None and not subtract.is_empty:   # 상위 우선순위 면 파냄(#1)
+        poly = poly.difference(subtract)
+        if poly.is_empty:
+            return None, "상위 우선순위 면에 완전히 덮임"
+    if poly.area < min_area:
+        return None, "면적<min_area"
+    note = None
+    if poly.geom_type != "Polygon":            # buffer(0)/difference → MultiPolygon: 최대 파트
+        parts = sorted(poly.geoms, key=lambda g: g.area, reverse=True)
+        poly = parts[0]
+        dropped = sum(g.area for g in parts[1:])
+        if dropped >= 1.0:
+            note = f"다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
+    if clipbox is not None:                     # DEM(bbox) 범위로 클립
+        poly = poly.intersection(box(*clipbox))
+        if poly.is_empty or poly.area < min_area:
+            return None, "bbox 밖(클립 후 면적<min_area)"
+        if poly.geom_type != "Polygon":
+            poly = max(poly.geoms, key=lambda g: g.area)
+    if smooth_deg > 0 and poly.geom_type == "Polygon":   # 선형 스무딩(코너 보존)
+        from shapely.geometry import Polygon
+        from .smooth import smooth_polyline
+        ext = smooth_polyline(list(zip(*poly.exterior.coords.xy)),
+                              angle_threshold_deg=smooth_deg, iterations=2, closed=True)
+        holes = [list(zip(*i.coords.xy)) for i in poly.interiors]
+        cand = Polygon(ext, holes)
+        if not cand.is_valid:
+            cand = cand.buffer(0)
+        if cand.geom_type == "Polygon" and not cand.is_empty and cand.area >= min_area:
+            poly = cand
+    return poly, note
+
+
 def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
                             clipbox=None, min_area=1.0, subtract=None, smooth_deg=0.0):
     """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
@@ -57,39 +99,9 @@ def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
     subtract: 미터 좌표 shapely 지오메트리. 주면 이 링에서 파냄(priority 상호클리핑 #1) —
     difference 결과의 홀은 아래 센트로이드 필터가 자연히 비운다(이중 커버 제거).
     """
-    poly, reason = prepare_ring_polygon(ring, epsg, origin)   # 공유 헬퍼(리뷰 #5)
+    poly, note = clean_footprint(ring, epsg, origin, clipbox, min_area, subtract, smooth_deg)
     if poly is None:
-        return None, reason
-    if subtract is not None and not subtract.is_empty:   # 상위 우선순위 면 파냄(#1) — min_area 전에
-        poly = poly.difference(subtract)
-        if poly.is_empty:
-            return None, "상위 우선순위 면에 완전히 덮임"
-    if poly.area < min_area:
-        return None, "면적<min_area"
-    note = None
-    if poly.geom_type != "Polygon":            # buffer(0) → MultiPolygon: 최대 파트만 사용
-        parts = sorted(poly.geoms, key=lambda g: g.area, reverse=True)
-        poly = parts[0]
-        dropped = sum(g.area for g in parts[1:])
-        if dropped >= 1.0:                     # 무경고 폐기 금지(리뷰): 데이터 품질 신호
-            note = f"buffer(0) 다중 파트 — 최대 파트만 사용(폐기 {dropped:.0f}㎡)"
-    if clipbox is not None:                    # DEM(bbox) 범위로 클립 — 지형 없는 영역 배제(리뷰 #8)
-        poly = poly.intersection(box(*clipbox))
-        if poly.is_empty or poly.area < min_area:   # min_area 일관 — 마킹 점선(0.45㎡) 클립 후 생존
-            return None, "bbox 밖(클립 후 면적<min_area)"
-        if poly.geom_type != "Polygon":        # 클립이 분할 → 최대 파트
-            poly = max(poly.geoms, key=lambda g: g.area)
-    if smooth_deg > 0 and poly.geom_type == "Polygon":   # 선형 스무딩(코너 보존) — 실무자 '부드럽게'
-        from shapely.geometry import Polygon
-        from .smooth import smooth_polyline
-        ext = smooth_polyline(list(zip(*poly.exterior.coords.xy)),
-                              angle_threshold_deg=smooth_deg, iterations=2, closed=True)
-        holes = [list(zip(*i.coords.xy)) for i in poly.interiors]
-        cand = Polygon(ext, holes)
-        if not cand.is_valid:
-            cand = cand.buffer(0)
-        if cand.geom_type == "Polygon" and not cand.is_empty and cand.area >= min_area:
-            poly = cand                        # 완만부만 라운딩, 날카로운 코너·면적 보존
+        return None, note
     # 공간 인덱스 준비 — 아래 대량 point-in-polygon(내부그리드·중심점 필터)을
     # O(후보점×경계정점)에서 인덱스 질의로. 정점 수천짜리 실데이터 폴리곤 필수(리뷰 #4).
     shapely.prepare(poly)

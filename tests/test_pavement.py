@@ -295,3 +295,14 @@ def test_conform_ring_to_terrain_min_area_lets_thin_ribbon_through():
                                          5.0, DRAPE_OFFSET_M, min_area=0.02)
     assert m_default is None            # 0.6㎡ < 1.0 → 기존 가드가 스킵
     assert m_small is not None          # min_area 낮추면 통과
+
+
+def test_clean_footprint_carve_and_bbox():
+    from terrain_engine.pavement import clean_footprint
+    epsg, origin = _frame()
+    ring = [(126.986, 37.549), (126.990, 37.549), (126.990, 37.553), (126.986, 37.553)]
+    poly, note = clean_footprint(ring, epsg, origin, clipbox=None, min_area=1.0)
+    assert poly is not None and poly.geom_type == "Polygon" and poly.area > 1.0
+    tiny = [(126.986, 37.549), (126.9860001, 37.549), (126.9860001, 37.5490001)]
+    p2, r2 = clean_footprint(tiny, epsg, origin, min_area=1.0)
+    assert p2 is None
