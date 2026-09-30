@@ -89,6 +89,82 @@ def render_3d():
     print("  01_3d.png")
 
 
+def render_topdown():
+    """3D 모델 탑다운(위에서 내려본 평면) — 슬래브·건물 풋프린트 한눈에."""
+    sc = trimesh.load(f"{D}/terrain.obj")
+    geoms = sc.geometry if isinstance(sc, trimesh.Scene) else {"MESH": sc}
+    fig = plt.figure(figsize=(13, 13))
+    ax = fig.add_subplot(111, projection="3d")
+    for name, g in geoms.items():
+        tris = g.vertices[g.faces]
+        col = _geom_color(name)
+        if name.startswith("BUILDING"):
+            pc = Poly3DCollection(tris, facecolors=_shade(tris, col),
+                                  edgecolor="none", linewidths=0)
+        else:
+            pc = Poly3DCollection(tris, facecolor=col, edgecolor="none",
+                                  linewidths=0)
+        ax.add_collection3d(pc)
+    allv = np.vstack([g.vertices for g in geoms.values()])
+    _set_equal_3d(ax, allv)
+    ax.view_init(elev=89, azim=-90)
+    ax.set_axis_off()
+    _legend(fig)
+    fig.suptitle("④ 3D 모델 탑다운 — 슬래브·건물 풋프린트 (위에서)", fontsize=15)
+    fig.savefig(f"{D}/png/04_topdown.png", dpi=115, bbox_inches="tight")
+    plt.close(fig)
+    print("  04_topdown.png")
+
+
+def render_curb_section():
+    """연석 단면 — 인도가 도로보다 +140mm 높은 것(실무자 #1 관심)을 z 실측으로 표시."""
+    sc = trimesh.load(f"{D}/terrain.obj")
+    geoms = sc.geometry if isinstance(sc, trimesh.Scene) else {"MESH": sc}
+    ground = {n: g for n, g in geoms.items() if not n.startswith("BUILDING")}
+    # 인도 정점이 가장 조밀한 y밴드 선택 → 그 x구간 확대
+    swv = ground.get("SIDEWALK")
+    if swv is None:
+        print("  (SIDEWALK 없음 — 단면 스킵)")
+        return
+    sy = swv.vertices[:, 1]
+    y0 = float(np.median(sy))
+    band = 3.0
+    fig, ax = plt.subplots(figsize=(15, 5))
+    xs_sw = []
+    for name, g in ground.items():
+        v = g.vertices
+        m = np.abs(v[:, 1] - y0) < band
+        if not m.any():
+            continue
+        x, z = v[m, 0], v[m, 2]
+        ax.scatter(x, z, s=6, color=_geom_color(name),
+                   label={"ROAD": "도로", "SIDEWALK": "인도", "PARKING": "주차",
+                          "GREEN": "녹지", "WATER": "하천",
+                          "TERRAIN": "바닥"}.get(name, name), zorder=3)
+        if name == "SIDEWALK":
+            xs_sw = x
+    if len(xs_sw):
+        cx = float(np.median(xs_sw))
+        ax.set_xlim(cx - 40, cx + 40)
+    ax.set_ylim(-0.1, 0.45)
+    ax.axhline(0.02, color="#4a4a4a", ls="--", lw=0.8, alpha=0.6)
+    ax.axhline(0.16, color="#b5b1a8", ls="--", lw=0.8, alpha=0.9)
+    ax.annotate("", xy=(ax.get_xlim()[0] + 5, 0.16), xytext=(ax.get_xlim()[0] + 5, 0.02),
+                arrowprops=dict(arrowstyle="<->", color="red"))
+    ax.text(ax.get_xlim()[0] + 6, 0.09, "연석 140mm", color="red", fontsize=12,
+            va="center")
+    ax.set_xlabel("x (m)")
+    ax.set_ylabel("z (m, 실측)")
+    ax.set_title("⑤ 연석 단면 — 도로(z≈0.02) vs 인도(z≈0.16), +140mm 분리 (겹침 carve)",
+                 fontsize=14)
+    ax.legend(loc="upper right", fontsize=10, ncol=6)
+    ax.grid(True, alpha=0.25)
+    fig.savefig(f"{D}/png/05_curb_section.png", dpi=120, bbox_inches="tight",
+                facecolor="white")
+    plt.close(fig)
+    print("  05_curb_section.png")
+
+
 def _set_equal_3d(ax, v):
     xmin, ymin, zmin = v.min(0)
     xmax, ymax, zmax = v.max(0)
@@ -137,6 +213,8 @@ def main():
                "② 2D 채색 평면 (colorplan_dxf) — 클래스별 색면·클린 경계·삼각형 없음")
     render_dxf("terrain_siteplan.dxf", "03_siteplan.png",
                "③ 2D 라인 도면 (siteplan_dxf) — 클린 벡터 경계 + 지번")
+    render_topdown()
+    render_curb_section()
     print("완료.")
     return 0
 
