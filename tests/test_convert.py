@@ -209,3 +209,17 @@ def test_convert_roads_produce_markings(tmp_path):
     import trimesh
     sc = trimesh.load(r.files["obj"])
     assert any(n.startswith("MARKING_") for n in sc.geometry)
+
+
+def test_convert_flat_slabs_geometry(synthetic_dem, tmp_path):
+    """flat_slabs=True → 지형 삼각메쉬 대신 클래스 슬래브 + 평평 바닥 quad."""
+    import trimesh
+    opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,
+                  formats=("obj",), flat_slabs=True)
+    r = convert(synthetic_dem, BBOX, opt,
+                buildings=SYN_BUILDINGS, landcover=SYN_LANDCOVER)
+    sc = trimesh.load(r.files["obj"])
+    names = set(sc.geometry) if isinstance(sc, trimesh.Scene) else set()
+    assert "ROAD" in names
+    assert any(n.startswith("BUILDING") for n in names)
+    assert r.n_points <= 8          # 평평 바닥 quad(4정점), 200x200 삼각메쉬 아님

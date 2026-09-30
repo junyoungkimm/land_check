@@ -15,6 +15,7 @@ class Options:
     texture: bool = False           # True=절차적 텍스처 재질(피복 필요), False=단색
     flatten: bool = False           # True=대지 z 평탄화(xy 정확·건물 높이 유지·등고선 억제) — 실무자 height off
     smooth_deg: float = 0.0         # >0=선형 스무딩 각도임계(이하 완만 꺾임만 라운딩·코너 보존). 0=off
+    flat_slabs: bool = False        # True=클린 폴리곤 평평 압출 슬래브 3D(드레이프 대신, 평평 전용)
 
 
 @dataclass

@@ -5,6 +5,7 @@
 import os
 
 import numpy as np
+import trimesh
 
 from . import building as building_mod
 from . import cadastre as cadastre_mod
@@ -16,6 +17,7 @@ from . import marking as marking_mod
 from . import mesh as mesh_mod
 from . import pavement as pavement_mod
 from . import project as project_mod
+from . import slab as slab_mod
 from . import source as source_mod
 from . import validate as validate_mod
 from .types import Report
@@ -43,7 +45,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     # 1b. 평탄화(옵션) — 대지 z를 최저고도 상수로. Z가 메쉬·elev_fn·등고선의 단일 소스라
     # 여기 한 곳만 눌러도 전부 반응: 지형/드레이프/지적 평평, 건물은 base 위로 높이 유지,
     # 등고선은 zmin==zmax라 자동 0개. xy는 불변(실무자 'xy 정확·height off'). (스펙 확장)
-    if options.flatten:
+    if options.flatten or options.flat_slabs:
         Z = np.full_like(Z, float(Z.min()))
 
     # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유)
@@ -53,8 +55,15 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     report.epsg = epsg
     Xl, Yl, origin = project_mod.project_to_local(LO.ravel(), LA.ravel(), epsg)
 
-    # 3. 지형 메쉬
-    mesh = mesh_mod.build_mesh(Xl, Yl, Z.ravel())
+    # 3. 지형 메쉬 — flat_slabs=True면 삼각망 대신 평평 바닥 quad(클래스 슬래브가 피복을 담당)
+    if options.flat_slabs:
+        zc = float(Z.min())
+        x0, y0, x1, y1 = float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max())
+        mesh = trimesh.Trimesh(
+            vertices=[[x0, y0, zc], [x1, y0, zc], [x1, y1, zc], [x0, y1, zc]],
+            faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    else:
+        mesh = mesh_mod.build_mesh(Xl, Yl, Z.ravel())
     report.n_points = len(mesh.vertices)
     report.n_triangles = len(mesh.faces)
 
@@ -69,48 +78,60 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         if bad:
             report.warnings.append(f"피복 항목 {bad}개가 dict 아님 — 무시")
         items = [it for it in landcover if isinstance(it, dict)]
-        # 라우팅은 여기 한 곳에서 결정(리뷰 #6): DRAPED(road·parking)는 드레이프 면,
-        # 나머지는 삼각형 분류(스펙 §2·§4). drape_pavement엔 draped만 넘긴다.
-        draped = [it for it in items
-                  if it.get("class") in landcover_mod.DRAPED_CLASSES]
-        classify_items = [it for it in items
-                          if it.get("class") not in landcover_mod.DRAPED_CLASSES]
-        face_classes, n_polys, lwarns = landcover_mod.classify_faces(
-            classify_items, mesh, epsg, origin)
-        report.warnings.extend(lwarns)
-        report.n_landcover_polys = n_polys
-        report.landcover_coverage = float(
-            100.0 * (face_classes != "ground").sum() / len(face_classes))
         clipbox = (float(Xl.min()), float(Yl.min()),   # DEM(bbox) 미터 범위 — 지형 밖 배제(리뷰 #8)
                    float(Xl.max()), float(Yl.max()))
-        pavements, pwarns = pavement_mod.drape_pavement(
-            draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox,
-            smooth_deg=options.smooth_deg)
-        report.warnings.extend(pwarns)
-        report.n_pavement_polys = len(pavements)
-        # 녹지·하천·산림: 삼각분류(지그재그)와 별개로 원본 링을 미터 클린 폴리곤화(siteplan용).
-        # 실무자 '선에 맞게 잘라서' — bbox 클립 후 벡터 경계 그대로.
-        from shapely.geometry import box as _box
-        clip_rect = _box(*clipbox)
-        for it in classify_items:
-            cls = it.get("class")
-            if cls not in ("green", "water", "forest"):
-                continue
-            for ring in it.get("rings", []):
-                poly, _reason = landcover_mod.prepare_ring_polygon(ring, epsg, origin)
-                if poly is None:
+        if options.flat_slabs:
+            # 클린 폴리곤 평평 압출 슬래브 — 드레이프/삼각분류 대신 slab.build_slabs 한 경로로.
+            class_rings = {}
+            for it in items:
+                cls = it.get("class")
+                for ring in it.get("rings") or []:
+                    class_rings.setdefault(cls, []).append(ring)
+            pavements = slab_mod.build_slabs(
+                class_rings, epsg, origin, clipbox, options.smooth_deg)
+            face_classes = None
+            report.n_pavement_polys = len(pavements)
+        else:
+            # 라우팅은 여기 한 곳에서 결정(리뷰 #6): DRAPED(road·parking)는 드레이프 면,
+            # 나머지는 삼각형 분류(스펙 §2·§4). drape_pavement엔 draped만 넘긴다.
+            draped = [it for it in items
+                      if it.get("class") in landcover_mod.DRAPED_CLASSES]
+            classify_items = [it for it in items
+                              if it.get("class") not in landcover_mod.DRAPED_CLASSES]
+            face_classes, n_polys, lwarns = landcover_mod.classify_faces(
+                classify_items, mesh, epsg, origin)
+            report.warnings.extend(lwarns)
+            report.n_landcover_polys = n_polys
+            report.landcover_coverage = float(
+                100.0 * (face_classes != "ground").sum() / len(face_classes))
+            pavements, pwarns = pavement_mod.drape_pavement(
+                draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox,
+                smooth_deg=options.smooth_deg)
+            report.warnings.extend(pwarns)
+            report.n_pavement_polys = len(pavements)
+            # 녹지·하천·산림: 삼각분류(지그재그)와 별개로 원본 링을 미터 클린 폴리곤화(siteplan용).
+            # 실무자 '선에 맞게 잘라서' — bbox 클립 후 벡터 경계 그대로.
+            from shapely.geometry import box as _box
+            clip_rect = _box(*clipbox)
+            for it in classify_items:
+                cls = it.get("class")
+                if cls not in ("green", "water", "forest"):
                     continue
-                poly = poly.intersection(clip_rect)
-                if poly.is_empty:
-                    continue
-                for pg in (poly.geoms if poly.geom_type == "MultiPolygon" else [poly]):
-                    if pg.geom_type == "Polygon" and not pg.is_empty:
-                        ext = list(pg.exterior.coords)
-                        if options.smooth_deg > 0:      # 녹지·하천도 선형 스무딩(코너 보존)
-                            from .smooth import smooth_polyline
-                            ext = smooth_polyline(ext, angle_threshold_deg=options.smooth_deg,
-                                                  iterations=2, closed=True)
-                        landcover_polys.setdefault(cls, []).append(ext)
+                for ring in it.get("rings", []):
+                    poly, _reason = landcover_mod.prepare_ring_polygon(ring, epsg, origin)
+                    if poly is None:
+                        continue
+                    poly = poly.intersection(clip_rect)
+                    if poly.is_empty:
+                        continue
+                    for pg in (poly.geoms if poly.geom_type == "MultiPolygon" else [poly]):
+                        if pg.geom_type == "Polygon" and not pg.is_empty:
+                            ext = list(pg.exterior.coords)
+                            if options.smooth_deg > 0:      # 녹지·하천도 선형 스무딩(코너 보존)
+                                from .smooth import smooth_polyline
+                                ext = smooth_polyline(ext, angle_threshold_deg=options.smooth_deg,
+                                                      iterations=2, closed=True)
+                            landcover_polys.setdefault(cls, []).append(ext)
     if roads:
         mclip = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
         markings, mwarns = marking_mod.generate_markings(
