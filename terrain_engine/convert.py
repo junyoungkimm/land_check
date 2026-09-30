@@ -45,7 +45,9 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     # 1b. 평탄화(옵션) — 대지 z를 최저고도 상수로. Z가 메쉬·elev_fn·등고선의 단일 소스라
     # 여기 한 곳만 눌러도 전부 반응: 지형/드레이프/지적 평평, 건물은 base 위로 높이 유지,
     # 등고선은 zmin==zmax라 자동 0개. xy는 불변(실무자 'xy 정확·height off'). (스펙 확장)
-    if options.flatten or options.flat_slabs:
+    if options.flat_slabs:
+        Z = np.zeros_like(Z)           # 슬래브(절대 0 기준·SLAB_BASE)와 정합 — 바닥·건물도 0
+    elif options.flatten:
         Z = np.full_like(Z, float(Z.min()))
 
     # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유)

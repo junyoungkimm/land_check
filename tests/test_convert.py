@@ -211,6 +211,21 @@ def test_convert_roads_produce_markings(tmp_path):
     assert any(n.startswith("MARKING_") for n in sc.geometry)
 
 
+def test_convert_flat_slabs_base_aligned(synthetic_dem, tmp_path):
+    """flat_slabs: 슬래브가 지형 바닥·건물과 같은 기준면(≈0)에 앉는다 — 40m 뜨지 않음."""
+    opt = Options(out_dir=str(tmp_path), grid=40, densify_m=50.0,
+                  formats=("obj",), flat_slabs=True)
+    r = convert(synthetic_dem, BBOX, opt,
+                buildings=SYN_BUILDINGS, landcover=SYN_LANDCOVER)
+    sc = trimesh.load(r.files["obj"])
+    terr_z = sc.geometry["TERRAIN"].vertices[:, 2].min()
+    road_z = sc.geometry["ROAD"].vertices[:, 2].min()
+    bld_z = min(g.vertices[:, 2].min() for n, g in sc.geometry.items()
+                if n.startswith("BUILDING"))
+    assert abs(road_z - terr_z) < 1.0     # 슬래브가 지형 바닥에 앉음(40m 안 뜸)
+    assert abs(bld_z - terr_z) < 1.0      # 건물도 같은 바닥
+
+
 def test_convert_flat_slabs_geometry(synthetic_dem, tmp_path):
     """flat_slabs=True → 지형 삼각메쉬 대신 클래스 슬래브 + 평평 바닥 quad."""
     import trimesh
