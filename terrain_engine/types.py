@@ -14,6 +14,7 @@ class Options:
     densify_m: float = 5.0          # 드레이프 세그먼트 분할 간격(m)
     texture: bool = False           # True=절차적 텍스처 재질(피복 필요), False=단색
     flatten: bool = False           # True=대지 z 평탄화(xy 정확·건물 높이 유지·등고선 억제) — 실무자 height off
+    smooth_deg: float = 0.0         # >0=선형 스무딩 각도임계(이하 완만 꺾임만 라운딩·코너 보존). 0=off
 
 
 @dataclass

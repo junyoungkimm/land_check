@@ -42,6 +42,20 @@ def test_drape_sidewalk_routes_to_drape():
     assert len(res) == 1 and res[0]["class"] == "sidewalk"
 
 
+def test_drape_smooth_runs_and_preserves_area():
+    """smooth_deg>0 선형 스무딩이 드레이프를 깨지 않고 면적 보존(완만만 라운딩·코너 보존)."""
+    epsg, origin = _frame()
+    ring = [(126.986, 37.550), (126.9868, 37.5501), (126.9876, 37.550),
+            (126.988, 37.5506), (126.988, 37.551), (126.986, 37.551)]
+    lc = [{"class": "road", "rings": [ring]}]
+    base, _ = drape_pavement(lc, epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    sm, _ = drape_pavement(lc, epsg, origin, lambda lo, la: 50.0,
+                           densify_m=5.0, smooth_deg=40.0)
+    assert len(base) == 1 and len(sm) == 1              # 스무딩해도 면 생성
+    a0, a1 = base[0]["mesh"].area, sm[0]["mesh"].area
+    assert abs(a1 - a0) / a0 < 0.12                     # 면적 크게 안 변함(코너 보존)
+
+
 def test_drape_conforms_to_curved_terrain():
     """언덕 위 넓은 면 → Delaunay 순응(3D/2D≈1). earcut 긴 스팬 회귀 차단."""
     epsg, origin = _frame()

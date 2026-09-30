@@ -46,7 +46,7 @@ def _prune_slivers(P2, faces, densify_m):
 
 
 def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
-                            clipbox=None, min_area=1.0, subtract=None):
+                            clipbox=None, min_area=1.0, subtract=None, smooth_deg=0.0):
     """단일 링 → 지형 순응 드레이프 Trimesh. -> (mesh, note).
 
     pavement·marking 공유 헬퍼: 도로/주차 포장면과 얇은 마킹 리본이 동일 로직으로
@@ -79,6 +79,17 @@ def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
             return None, "bbox 밖(클립 후 면적<min_area)"
         if poly.geom_type != "Polygon":        # 클립이 분할 → 최대 파트
             poly = max(poly.geoms, key=lambda g: g.area)
+    if smooth_deg > 0 and poly.geom_type == "Polygon":   # 선형 스무딩(코너 보존) — 실무자 '부드럽게'
+        from shapely.geometry import Polygon
+        from .smooth import smooth_polyline
+        ext = smooth_polyline(list(zip(*poly.exterior.coords.xy)),
+                              angle_threshold_deg=smooth_deg, iterations=2, closed=True)
+        holes = [list(zip(*i.coords.xy)) for i in poly.interiors]
+        cand = Polygon(ext, holes)
+        if not cand.is_valid:
+            cand = cand.buffer(0)
+        if cand.geom_type == "Polygon" and not cand.is_empty and cand.area >= min_area:
+            poly = cand                        # 완만부만 라운딩, 날카로운 코너·면적 보존
     # 공간 인덱스 준비 — 아래 대량 point-in-polygon(내부그리드·중심점 필터)을
     # O(후보점×경계정점)에서 인덱스 질의로. 정점 수천짜리 실데이터 폴리곤 필수(리뷰 #4).
     shapely.prepare(poly)
@@ -128,7 +139,7 @@ def conform_ring_to_terrain(ring, epsg, origin, elev_fn, densify_m, offset,
 
 
 def drape_pavement(landcover, epsg, origin, elev_fn, densify_m,
-                   offset=DRAPE_OFFSET_M, clipbox=None):
+                   offset=DRAPE_OFFSET_M, clipbox=None, smooth_deg=0.0):
     """표준 landcover → 드레이프 면 리스트. -> ([{"class","mesh"}], warnings).
 
     class ∈ DRAPED_CLASSES 항목만 처리(그 외 조용히 무시). 링 단위 격리(스킵+경고).
@@ -164,7 +175,7 @@ def drape_pavement(landcover, epsg, origin, elev_fn, densify_m,
             try:                               # 링 단위 격리: 나쁜 좌표 1개가 convert 중단 못 함
                 mesh, note = conform_ring_to_terrain(ring, epsg, origin, elev_fn,
                                                      densify_m, cls_offset, clipbox,
-                                                     subtract=subtract)
+                                                     subtract=subtract, smooth_deg=smooth_deg)
             except Exception:
                 warnings.append(f"포장면({cls}) 처리 실패 — 스킵")
                 continue

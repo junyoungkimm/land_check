@@ -84,7 +84,8 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         clipbox = (float(Xl.min()), float(Yl.min()),   # DEM(bbox) 미터 범위 — 지형 밖 배제(리뷰 #8)
                    float(Xl.max()), float(Yl.max()))
         pavements, pwarns = pavement_mod.drape_pavement(
-            draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox)
+            draped, epsg, origin, elev_fn, options.densify_m, clipbox=clipbox,
+            smooth_deg=options.smooth_deg)
         report.warnings.extend(pwarns)
         report.n_pavement_polys = len(pavements)
         # 녹지·하천·산림: 삼각분류(지그재그)와 별개로 원본 링을 미터 클린 폴리곤화(siteplan용).
@@ -104,8 +105,12 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
                     continue
                 for pg in (poly.geoms if poly.geom_type == "MultiPolygon" else [poly]):
                     if pg.geom_type == "Polygon" and not pg.is_empty:
-                        landcover_polys.setdefault(cls, []).append(
-                            list(pg.exterior.coords))
+                        ext = list(pg.exterior.coords)
+                        if options.smooth_deg > 0:      # 녹지·하천도 선형 스무딩(코너 보존)
+                            from .smooth import smooth_polyline
+                            ext = smooth_polyline(ext, angle_threshold_deg=options.smooth_deg,
+                                                  iterations=2, closed=True)
+                        landcover_polys.setdefault(cls, []).append(ext)
     if roads:
         mclip = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
         markings, mwarns = marking_mod.generate_markings(
