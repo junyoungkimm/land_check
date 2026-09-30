@@ -206,7 +206,14 @@ def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavemen
         sc = trimesh.Scene()
         sc.add_geometry(mesh, geom_name="TERRAIN")
         for i, b in enumerate(buildings):
-            sc.add_geometry(b["mesh"], geom_name=f"BUILDING_{i}")
+            name = f"BUILDING_{i}"
+            if pavements:
+                # pavements가 섞이면(예: flat_slabs) 무재질 오브젝트(TERRAIN+건물들)가
+                # obj 재로드(trimesh group_material) 시 하나로 합쳐져 건물명이 사라진다.
+                # 재질 있는 포장면과 대칭으로 건물에도 재질을 줘 개별 이름을 보존한다.
+                # pavements 없는 기존 경로(하위호환)는 건드리지 않는다.
+                b["mesh"].visual = _material(name, BUILDING_COLOR)
+            sc.add_geometry(b["mesh"], geom_name=name)
         for cls, pmesh in _merge_pavements(pavements).items():
             name = cls.upper()                      # ROAD / PARKING / MARKING_* — stl·mesh_dxf와 대칭
             solid = _material(name, _pavement_color(cls))
