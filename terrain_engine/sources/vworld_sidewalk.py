@@ -82,7 +82,12 @@ def parse_vworld_sidewalk(features, default_width_m=2.0):
         for coords in lines:
             if len(coords) < 2:
                 continue
-            rings.extend(_line_to_rings(coords, w))
+            if len(coords) >= 4 and coords[0] == coords[-1]:
+                # 닫힌 링 = 실제 인도 면 경계 → 그대로 면(오차 0, buffer 유해). 대부분 이 경우.
+                rings.append([(pt[0], pt[1]) for pt in coords])
+            else:
+                # 열린 선(bbox 클립된 링 등, 드묾) → 폭 buffer로 띠 폴리곤화.
+                rings.extend(_line_to_rings(coords, w))
     return [{"class": "sidewalk", "rings": rings}] if rings else []
 
 

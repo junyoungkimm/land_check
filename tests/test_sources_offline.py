@@ -157,6 +157,23 @@ def test_parse_vworld_sidewalk_buffers_인도_line_to_strip():
     assert 0 < dlat < 0.0003                           # 폭(~2m)만큼만 얇게 두꺼움
 
 
+def test_parse_vworld_sidewalk_closed_ring_used_directly():
+    """★버그수정: 닫힌 인도 링 = 실제 인도 면 경계 → buffer로 부풀리지 말고 그대로 면(오차 0).
+
+    수치지형도 인도는 대부분 닫힌 링(면 경계)이라 폭 buffer 불필요·유해. 링 좌표 그대로 사용.
+    """
+    ring = [(126.92, 35.16), (126.9202, 35.16), (126.9202, 35.1602),
+            (126.92, 35.1602), (126.92, 35.16)]        # 닫힌 사각 링
+    feats = [{"geometry": {"type": "LineString", "coordinates": ring},
+              "properties": {"kind_nm": "인도", "widt": 0}}]
+    lc = parse_vworld_sidewalk(feats)
+    assert len(lc) == 1 and len(lc[0]["rings"]) == 1
+    out = lc[0]["rings"][0]
+    assert len(out) == len(ring)                        # 점 증식 없음(buffer 아님)
+    assert out[0] == (126.92, 35.16)                    # 입력 코너 그대로(부풀림 없음)
+    assert out == ring                                  # 실제 인도 면 = 데이터 그대로
+
+
 def test_parse_vworld_sidewalk_excludes_자전거도로():
     """kind_nm=='인도'만 sidewalk — 자전거도로는 실무자 4클래스(도로/인도/녹지/하천) 밖이라 제외."""
     feats = [
