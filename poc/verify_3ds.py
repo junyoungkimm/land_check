@@ -123,6 +123,18 @@ def main():
     has_pavement = any(n in ("ROAD", "SIDEWALK") or n.startswith(("ROAD", "SIDEWALK"))
                        for n in objs)
 
+    # flat_slabs=True 경로(실무자 딜리버러블 경로)도 3ds 생성·구조 검증.
+    # face_classes=None + 슬래브 pavements + 평평 바닥 quad TERRAIN(4정점·2면).
+    slab_out = f"{out}/slab"
+    os.makedirs(slab_out, exist_ok=True)
+    opt_s = Options(out_dir=slab_out, grid=200, formats=("3ds",), flat_slabs=True)
+    rs = convert(dem, BBOX, opt_s, buildings=buildings, landcover=landcover)
+    spath = rs.files["3ds"]
+    sobjs = read_3ds(spath) if os.path.exists(spath) else {}
+    slab_terrain_flat = sobjs.get("TERRAIN", {}).get("nfaces") == 2  # 평평 바닥 quad
+    slab_has_core = all(any(n == c or n.startswith(c) for n in sobjs)
+                        for c in ("ROAD", "SIDEWALK"))  # 핵심 슬래브 존재
+
     checks = [
         ("terrain.3ds 생성·크기 > 0", size > 0),
         ("오브젝트 ≥ 2개", len(objs) >= 2),
@@ -131,6 +143,8 @@ def main():
         ("ROAD/SIDEWALK 포장면 오브젝트 존재", has_pavement),
         ("모든 오브젝트 정점·면 ≤ 65535(분할 동작)", not over),
         ("3ds 좌표 = obj TERRAIN bbox(미터 스케일 1.0)", coords_match),
+        ("flat_slabs 3ds 생성 + 평평 바닥 quad(TERRAIN 2면)", slab_terrain_flat),
+        ("flat_slabs 3ds에 ROAD·SIDEWALK 슬래브 존재", slab_has_core),
     ]
 
     print("=" * 66)

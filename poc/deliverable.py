@@ -34,8 +34,9 @@ LAYERS_TXT = """계림동 딜리버러블 v4 — 레이어/클래스 안내
 좌표: EPSG belt 미터 (실좌표). flat_slabs 모드 — 대지 평평(z=0)·건물만 높이.
 색상은 자리표시 — 실무자가 클래스별 map 적용.
 
-[3D 모델] terrain.obj / terrain.fbx / terrain.skp
+[3D 모델] terrain.obj / terrain.fbx / terrain.skp / terrain.3ds
   평평 압출 슬래브(클린 2D 폴리곤을 각자 높이로 압출 — '삼각 지그재그' 없음).
+  (3ds: 클래스별 명명 오브젝트 분리 — 3ds Max에서 map 적용. 색은 자리표시.)
   ROAD           도로 (바닥 z=0 기준)
   SIDEWALK       인도 (도로보다 +140mm 연석 — carve로 겹침 제거)
   PARKING        주차장
@@ -75,7 +76,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     dem = fetch_terrarium(BBOX, f"{OUT}/dem.tif")
 
-    fmts = ("obj", "fbx", "skp", "siteplan_dxf", "colorplan_dxf")
+    fmts = ("obj", "fbx", "skp", "3ds", "siteplan_dxf", "colorplan_dxf")
     opt = Options(out_dir=OUT, grid=200, formats=fmts, flat_slabs=True)
     print(f"convert(flat_slabs=True) formats={fmts} …")
     r = convert(dem, BBOX, opt, buildings=bld, cadastre=cad, landcover=lc + der + sw)
