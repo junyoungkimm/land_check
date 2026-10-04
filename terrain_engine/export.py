@@ -1,10 +1,12 @@
 """3D/CAD 파일 출력. 스펙 §1 출력 계약 — 4개 파일, DXF 단위는 미터($INSUNITS=6)."""
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 
 import ezdxf
+import numpy as np
 import trimesh
 
 
@@ -35,6 +37,28 @@ def _merge_pavements(pavements):
     return {cls: trimesh.util.concatenate(ms) for cls, ms in by_cls.items()}
 
 
+def _class_groups(mesh, buildings, face_classes=None, pavements=None):
+    """클래스별 (name, submesh, rgb_or_None) 그룹. skp·3ds 공유. 순서 고정:
+    TERRAIN(_CLS) → 포장면(병합) → BUILDING. plain 모드 TERRAIN/BUILDING은 rgb=None."""
+    buildings = buildings or []
+    pavements = pavements or []
+    groups = []
+    if face_classes is None:
+        groups.append(("TERRAIN", mesh, None))
+    else:
+        from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            groups.append((f"TERRAIN_{cls.upper()}", sub,
+                           _hex_rgb(CLASSES[cls]["color"])))
+    for cls, pmesh in _merge_pavements(pavements).items():   # 빈 dict면 no-op
+        groups.append((cls.upper(), pmesh, _hex_rgb(_pavement_color(cls))))
+    if buildings:
+        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
+        groups.append(("BUILDING", bmesh,
+                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+    return groups
+
+
 # SketchUp 내부 단위=인치(skp 스펙 Task1 실증) — 미터 좌표에 곱해서 저장한다.
 _SKP_SCALE = 39.3701
 
@@ -56,21 +80,7 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
     pavements = pavements or []
     builder = create()
 
-    groups = []  # [(name, sub_mesh, rgb_or_None)] — 순서 고정
-    if face_classes is None:
-        groups.append(("TERRAIN", mesh, None))
-    else:
-        from .landcover import CLASSES, split_by_class  # 지역 import — obj와 동일
-        for cls, sub in split_by_class(mesh, face_classes).items():
-            groups.append((f"TERRAIN_{cls.upper()}", sub,
-                           _hex_rgb(CLASSES[cls]["color"])))
-    if pavements:                                   # 드레이프 도로·주차·마킹 — ROAD/PARKING/MARKING_*
-        for cls, pmesh in _merge_pavements(pavements).items():
-            groups.append((cls.upper(), pmesh, _hex_rgb(_pavement_color(cls))))
-    if buildings:
-        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
-        groups.append(("BUILDING", bmesh,
-                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+    groups = _class_groups(mesh, buildings, face_classes, pavements)
 
     mats = {name: (builder.add_material(name, rgb) if rgb is not None else None)
             for name, _sub, rgb in groups}
@@ -91,6 +101,74 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
         builder.add_instance(comps[name], translation=(0, 0, 0))
     builder.save(path)
     return n_skip
+
+
+_3DS_MAX_FACES = 21845   # 65535 // 3 — 리맵 후 고유 정점도 ≤65535 보장
+
+
+def _chunk(chunk_id, data):
+    """3DS 청크 = id(uint16 LE) + 전체길이(uint32 LE, 헤더 6바이트 포함) + 데이터."""
+    return struct.pack("<HI", chunk_id, len(data) + 6) + data
+
+
+def _cstr(s):
+    return s.encode("ascii", "replace") + b"\x00"
+
+
+def _export_3ds(mesh, buildings, path, face_classes=None, pavements=None):
+    """Autodesk .3ds — FBX/skp와 동일 클래스 구조(명명 오브젝트+평면색). 외부 의존 0.
+
+    MAIN(0x4D4D)→[M3D_VERSION]+EDIT(0x3D3D)→[MAT_ENTRY*]+[NAMED_OBJECT*].
+    각 그룹=NAMED_OBJECT→TRIMESH→VERTLIST+FACELIST[+MAT_GROUP]. 색 있는 그룹만 재질.
+    16비트 정점/면 한계 → 65535 초과 그룹은 면 배치로 분할(이름 .NNN 유일화).
+    좌표 미터 그대로(Z-up) — skp 인치 스케일과 달리 스케일 안 함.
+    trimesh는 3ds 임포트 미지원 → 검증은 테스트의 _read_3ds 청크 파서.
+    """
+    groups = _class_groups(mesh, buildings, face_classes, pavements)
+    used_names = set()
+
+    def _unique(name):
+        if name not in used_names:
+            used_names.add(name)
+            return name
+        i = 1
+        while f"{name}.{i:03d}" in used_names:
+            i += 1
+        n = f"{name}.{i:03d}"
+        used_names.add(n)
+        return n
+
+    materials = b""
+    objects = b""
+    mat_seen = set()
+    for name, sub, rgb in groups:
+        if rgb is not None and name not in mat_seen:   # 재질은 그룹명 1개(분할 오브젝트 공유)
+            body = _chunk(0xA000, _cstr(name)) + \
+                _chunk(0xA020, _chunk(0x0011, bytes(rgb)))
+            materials += _chunk(0xAFFF, body)
+            mat_seen.add(name)
+        faces = np.asarray(sub.faces)
+        n_batches = max(1, (len(faces) + _3DS_MAX_FACES - 1) // _3DS_MAX_FACES)
+        for b in range(n_batches):
+            fsl = faces[b * _3DS_MAX_FACES:(b + 1) * _3DS_MAX_FACES]
+            uniq, inv = np.unique(fsl, return_inverse=True)   # 쓰인 정점만 0부터 리맵
+            verts = np.asarray(sub.vertices[uniq], dtype="<f4")
+            tris = inv.reshape(-1, 3).astype("<u2")
+            vert_data = struct.pack("<H", len(verts)) + verts.tobytes()
+            face_arr = np.zeros((len(tris), 4), dtype="<u2")
+            face_arr[:, :3] = tris                            # 4번째=flag=0
+            face_data = struct.pack("<H", len(tris)) + face_arr.tobytes()
+            if rgb is not None:                               # MAT_GROUP(0x4130)
+                mg = _cstr(name) + struct.pack("<H", len(tris)) + \
+                    np.arange(len(tris), dtype="<u2").tobytes()
+                face_data += _chunk(0x4130, mg)
+            tri = _chunk(0x4110, vert_data) + _chunk(0x4120, face_data)
+            oname = _unique(name)
+            objects += _chunk(0x4000, _cstr(oname) + _chunk(0x4100, tri))
+    edit = materials + objects
+    main = _chunk(0x0002, struct.pack("<I", 3)) + _chunk(0x3D3D, edit)
+    with open(path, "wb") as f:
+        f.write(_chunk(0x4D4D, main))
 
 
 def _hex_rgb(h):
@@ -143,6 +221,10 @@ def export_mesh_files(mesh, out_dir, formats, buildings=None, cadastre=None,
         if n_skip and warnings is not None:
             warnings.append(f"skp: 퇴화 면 {n_skip}개 스킵(평면성 오판 — 무손실)")
         files["skp"] = p
+    if "3ds" in formats:
+        p = os.path.join(out_dir, "terrain.3ds")
+        _export_3ds(mesh, buildings, p, face_classes, pavements)
+        files["3ds"] = p
     if "fbx" in formats:
         fbx = os.path.join(out_dir, "terrain.fbx")
         if "obj" in formats:
