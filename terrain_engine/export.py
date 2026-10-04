@@ -35,6 +35,28 @@ def _merge_pavements(pavements):
     return {cls: trimesh.util.concatenate(ms) for cls, ms in by_cls.items()}
 
 
+def _class_groups(mesh, buildings, face_classes=None, pavements=None):
+    """클래스별 (name, submesh, rgb_or_None) 그룹. skp·3ds 공유. 순서 고정:
+    TERRAIN(_CLS) → 포장면(병합) → BUILDING. plain 모드 TERRAIN/BUILDING은 rgb=None."""
+    buildings = buildings or []
+    pavements = pavements or []
+    groups = []
+    if face_classes is None:
+        groups.append(("TERRAIN", mesh, None))
+    else:
+        from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만
+        for cls, sub in split_by_class(mesh, face_classes).items():
+            groups.append((f"TERRAIN_{cls.upper()}", sub,
+                           _hex_rgb(CLASSES[cls]["color"])))
+    for cls, pmesh in _merge_pavements(pavements).items():   # 빈 dict면 no-op
+        groups.append((cls.upper(), pmesh, _hex_rgb(_pavement_color(cls))))
+    if buildings:
+        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
+        groups.append(("BUILDING", bmesh,
+                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+    return groups
+
+
 # SketchUp 내부 단위=인치(skp 스펙 Task1 실증) — 미터 좌표에 곱해서 저장한다.
 _SKP_SCALE = 39.3701
 
@@ -56,21 +78,7 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
     pavements = pavements or []
     builder = create()
 
-    groups = []  # [(name, sub_mesh, rgb_or_None)] — 순서 고정
-    if face_classes is None:
-        groups.append(("TERRAIN", mesh, None))
-    else:
-        from .landcover import CLASSES, split_by_class  # 지역 import — obj와 동일
-        for cls, sub in split_by_class(mesh, face_classes).items():
-            groups.append((f"TERRAIN_{cls.upper()}", sub,
-                           _hex_rgb(CLASSES[cls]["color"])))
-    if pavements:                                   # 드레이프 도로·주차·마킹 — ROAD/PARKING/MARKING_*
-        for cls, pmesh in _merge_pavements(pavements).items():
-            groups.append((cls.upper(), pmesh, _hex_rgb(_pavement_color(cls))))
-    if buildings:
-        bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
-        groups.append(("BUILDING", bmesh,
-                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+    groups = _class_groups(mesh, buildings, face_classes, pavements)
 
     mats = {name: (builder.add_material(name, rgb) if rgb is not None else None)
             for name, _sub, rgb in groups}
