@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { GeocodeResult } from "@/lib/geocode";
+import { cn } from "@/lib/utils";
+
+type Props = { onSelect: (r: GeocodeResult) => void };
+
+type Status = "idle" | "loading" | "done" | "error";
+const DEBOUNCE_MS = 300;
+const MIN_CHARS = 2;
+const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+
+export function SearchBox({ onSelect }: Props) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<GeocodeResult[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const [open, setOpen] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < MIN_CHARS) {
+      setStatus("idle");
+      setResults([]);
+      setOpen(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setStatus("loading");
+      setOpen(true);
+      try {
+        const res = await fetch(`/api/geocode?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { results: GeocodeResult[] };
+        setResults(body.results ?? []);
+        setStatus("done");
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return; // 뒤이은 요청이 이김
+        setResults([]);
+        setStatus("error");
+      }
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const choose = (r: GeocodeResult) => {
+    onSelect(r);
+    setQ(r.name);
+    setOpen(false);
+    setStatus("idle");
+  };
+
+  return (
+    <div className="absolute left-3 top-3 z-10 w-72 max-w-[calc(100%-1.5rem)]">
+      <input
+        type="search"
+        role="searchbox"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="구·동 또는 주소 검색"
+        className={cn(
+          "w-full rounded-md border border-line bg-white px-3 py-2 text-sm shadow-sm text-ink",
+          FOCUS_RING,
+        )}
+      />
+      {open && (
+        <ul className="mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-white text-sm shadow-lg">
+          {status === "loading" && <li className="px-3 py-2 text-ink/60">검색 중…</li>}
+          {status === "error" && <li className="px-3 py-2 text-accent">검색 실패 — 잠시 후 다시 시도하세요.</li>}
+          {status === "done" && results.length === 0 && <li className="px-3 py-2 text-ink/60">검색 결과 없음</li>}
+          {status === "done" &&
+            results.map((r, i) => (
+              <li key={`${r.kind}-${r.lat}-${r.lon}-${i}`}>
+                <button
+                  type="button"
+                  onClick={() => choose(r)}
+                  className={cn("flex w-full items-baseline gap-2 px-3 py-2 text-left hover:bg-paper", FOCUS_RING)}
+                >
+                  <span className="text-ink">{r.name}</span>
+                  <span className="ml-auto text-xs text-ink/50">{r.kind === "district" ? "구·동" : "주소"}</span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+    </div>
+  );
+}
