@@ -50,4 +50,38 @@ describe("POST /api/jobs 프록시", () => {
     const res = await POST(makeReq({ bbox: [1, 2, 3, 4], options: { formats: ["obj"] } }));
     expect(res.status).toBe(502);
   });
+
+  it("잘못된 JSON 바디는 프록시 자체가 400(업스트림 호출 없음)", async () => {
+    const bad = new Request("http://localhost/api/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{not json",
+    });
+    const res = await POST(bad);
+    expect(res.status).toBe(400);
+    expect((await res.json()).detail).toBe("invalid JSON body");
+    expect((fetch as any).mock.calls.length).toBe(0); // 파싱 실패 → 백엔드 안 침
+  });
+
+  it("업스트림 content-type을 그대로 전파(비-json 포함)", async () => {
+    (fetch as any).mockResolvedValue(
+      new Response("plain error text", {
+        status: 500,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      }),
+    );
+    const res = await POST(makeReq({ bbox: [1, 2, 3, 4], options: { formats: ["obj"] } }));
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await res.text()).toBe("plain error text");
+  });
+
+  it("S1_BASE_URL 미설정이면 502(설정명·스택 누출 없이 fail-closed)", async () => {
+    delete process.env.S1_BASE_URL;
+    const res = await POST(makeReq({ bbox: [1, 2, 3, 4], options: { formats: ["obj"] } }));
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.detail).toBe("backend unreachable"); // 일반 메시지만
+    expect(JSON.stringify(body)).not.toContain("S1_BASE_URL");
+  });
 });
