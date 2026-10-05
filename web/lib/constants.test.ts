@@ -39,7 +39,8 @@ describe("S1 미러 상수", () => {
     expect(new Set(FORMAT_OPTIONS.map((o) => o.value))).toEqual(ALLOWED_FORMATS);
   });
 
-  it("GRID_PRESETS 값이 2..MAX_GRID 범위", () => {
+  it("GRID_PRESETS는 표준200·고해상400 (정확값, 모두 2..MAX_GRID 내)", () => {
+    expect(GRID_PRESETS.map((p) => p.value)).toEqual([200, 400]);
     for (const p of GRID_PRESETS) {
       expect(p.value).toBeGreaterThanOrEqual(2);
       expect(p.value).toBeLessThanOrEqual(MAX_GRID);

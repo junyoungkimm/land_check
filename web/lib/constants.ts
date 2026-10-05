@@ -1,5 +1,7 @@
 // S1 service/models.py 의 상수 미러. 둘은 반드시 동일해야 한다(불일치 시 변환 거부).
-export const ALLOWED_FORMATS = new Set<string>([
+// 포맷 목록은 FORMAT_KEYS 하나가 단일 출처 — ALLOWED_FORMATS/FormatKey 모두 여기서 파생.
+// (models.py 변경 시 동기화 필요. 출시 전 CI drift 체크 예정 — docs/TODO.md 백로그.)
+export const FORMAT_KEYS = [
   "obj",
   "stl",
   "mesh_dxf",
@@ -9,13 +11,18 @@ export const ALLOWED_FORMATS = new Set<string>([
   "skp",
   "fbx",
   "3ds",
-]);
+] as const;
+
+// 포맷 키 유니온 — FORMAT_OPTIONS.value 오타를 컴파일타임에 차단.
+export type FormatKey = (typeof FORMAT_KEYS)[number];
+
+export const ALLOWED_FORMATS = new Set<FormatKey>(FORMAT_KEYS);
 
 export const MAX_SPAN_DEG = 0.2; // bbox 한 변 최대 ~0.2도(≈20km)
 export const MAX_GRID = 400; // 격자 상한(400²=16만 정점). 실사용 200.
 
 export type FormatOption = {
-  value: string; // S1 포맷 키
+  value: FormatKey; // S1 포맷 키 (유니온 — 허용값만)
   label: string; // UI 표기
   group: "3d" | "dxf";
 };
