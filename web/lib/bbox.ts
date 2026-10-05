@@ -8,20 +8,13 @@ export function spanDeg(b: Bbox): [number, number] {
   return [e - w, n - s];
 }
 
-// 부동소수 표현오차 흡수용 허용치. (126.9+0.2)-126.9 ≈ 0.20000000000000284 처럼
-// 수학적으로 "정확히 같은 값"이 뺄셈 후 0.2를 미세 초과하는 걸 통과시키되,
-// 실제 초과(+1e-6)는 여전히 거부 — 1e-15 수준 노이즈 ≪ 1e-9 ≪ 1e-6.
-const SPAN_EPS = 1e-9;
-
-// S1 MAX_SPAN_DEG 가드와 동일(초과만 거부, 정확히 같은 값은 허용).
+// S1(service/models.py) 가드와 바이트 단위 동일: (span) > MAX_SPAN_DEG 면 거부, 같으면 허용.
+// epsilon 없음 — JS와 파이썬의 IEEE-754 뺄셈 결과가 동일하므로 같은 입력엔 같은 판정.
+// (126.9 같은 원점에서 "정확히 0.2" 박스는 뺄셈 노이즈로 0.2를 미세 초과 → S1도 프론트도 거부.
+//  epsilon을 넣으면 프론트만 통과시켜 S1 400과 어긋나므로 쓰지 않는다 — 프론트/S1 패리티 우선.)
 export function withinSpanGuard(b: Bbox): boolean {
   const [lon, lat] = spanDeg(b);
-  return (
-    lon <= MAX_SPAN_DEG + SPAN_EPS &&
-    lat <= MAX_SPAN_DEG + SPAN_EPS &&
-    lon > 0 &&
-    lat > 0
-  );
+  return lon <= MAX_SPAN_DEG && lat <= MAX_SPAN_DEG && lon > 0 && lat > 0;
 }
 
 const KM_PER_DEG_LAT = 111.32;
