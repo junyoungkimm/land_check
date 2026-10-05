@@ -14,3 +14,7 @@ pyshp    # 선택: NGII 보도 SHP 로드(sources.ngii_sidewalk.load_ngii_sidewa
 
 # fbx 내보내기(formats에 "fbx")는 외부 도구 Blender 필요 —
 # brew install --cask blender 또는 BLENDER_PATH 환경변수
+
+fastapi    # 선택: 변환 백엔드 서비스(service/) — 라이브러리 사용엔 불필요
+uvicorn    # 선택: service ASGI 서버
+httpx      # 선택: service 테스트(TestClient)
