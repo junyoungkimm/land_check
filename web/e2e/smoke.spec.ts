@@ -45,3 +45,32 @@ test("모킹 S1로 변환→완료 다운로드 흐름", async ({ page }) => {
   await page.getByRole("button", { name: /다운로드/ }).click();
   expect((await download).suggestedFilename()).toBe("terrain.zip");
 });
+
+test("지도에 사각형을 그리면 영역 등록 + maplibre 워커 에러 없음(렌더 회귀 가드)", async ({ page }) => {
+  // 회귀 배경: maplibre v6 ESM 분리 워커는 Next 번들에서 blob 모듈워커로 인라인되며 import가
+  // 풀리지 않아 "Worker failed to load"로 죽는다 → 터라드로우 GeoJSON 오버레이(그린 사각형)가
+  // 렌더 안 됨. bbox 추출은 메인스레드라 동작해서 모킹 e2e(__setBbox)로는 안 잡혔다. v5는 자가완결
+  // 워커라 정상. 이 테스트는 실제 마우스 드로우 + 워커 콘솔에러 0을 단언해 그 회귀를 막는다.
+  const workerErrors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Worker failed to load/i.test(m.text())) workerErrors.push(m.text());
+  });
+
+  await page.goto("/convert");
+  await page.getByText(/영역을 그리세요/).waitFor();
+  const canvas = page.locator("canvas").first();
+  await canvas.waitFor();
+  await page.waitForTimeout(4000); // 지도 load → draw.start() 완료 대기
+
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("map canvas not found");
+  // TerraDrawRectangleMode: 첫 코너 클릭 → 이동 → 반대 코너 클릭(finish).
+  const p1 = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.4 };
+  const p2 = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.6 };
+  await page.mouse.click(p1.x, p1.y);
+  await page.mouse.move((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+  await page.mouse.click(p2.x, p2.y);
+
+  await expect(page.getByText(/㎢/)).toBeVisible();
+  expect(workerErrors, `maplibre worker errors: ${workerErrors.join(" | ")}`).toHaveLength(0);
+});
