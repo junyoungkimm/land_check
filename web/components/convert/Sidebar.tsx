@@ -17,6 +17,7 @@ type Props = {
   value: SidebarValue;
   onChange: (v: SidebarValue) => void;
   onConvert: () => void;
+  onClear: () => void;
 };
 
 // 디자인 노트(스펙 §5 대비 의도적 편차): 브랜드 테라코타가 모든 상호작용 요소의 색을 지정하므로
@@ -26,7 +27,7 @@ type Props = {
 // 쓴다. 포커스 링은 ui/ 프리미티브와 동일하게 명시한다.
 const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 
-export function Sidebar({ bbox, value, onChange, onConvert }: Props) {
+export function Sidebar({ bbox, value, onChange, onConvert, onClear }: Props) {
   const withinGuard = bbox ? withinSpanGuard(bbox) : false;
   const hasBbox = bbox !== null;
   const noFormats = value.formats.length === 0;
@@ -45,15 +46,27 @@ export function Sidebar({ bbox, value, onChange, onConvert }: Props) {
       <section>
         <h2 className="mb-2 text-sm font-semibold text-ink">① 영역</h2>
         {bbox ? (
-          <div className="space-y-1 text-sm">
-            <p className="font-medium">{bboxAreaKm2(bbox).toFixed(2)} ㎢</p>
-            <p className="break-all text-xs text-ink/70">{formatBbox(bbox)}</p>
-            {withinGuard ? null : (
-              <p role="alert" className="text-xs font-medium text-accent">
-                한 변이 최대 {MAX_SPAN_DEG}°(≈20km) 범위를 초과했습니다. 영역을 줄여 주세요.
-              </p>
-            )}
-          </div>
+          <>
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{bboxAreaKm2(bbox).toFixed(2)} ㎢</p>
+              <p className="break-all text-xs text-ink/70">{formatBbox(bbox)}</p>
+              {withinGuard ? null : (
+                <p role="alert" className="text-xs font-medium text-accent">
+                  한 변이 최대 {MAX_SPAN_DEG}°(≈20km) 범위를 초과했습니다. 영역을 줄여 주세요.
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClear}
+              className={cn(
+                "mt-2 rounded-md border border-line px-3 py-1 text-xs text-ink/80 transition hover:border-accent hover:text-accent",
+                FOCUS_RING,
+              )}
+            >
+              영역 지우기
+            </button>
+          </>
         ) : (
           <p className="text-sm text-ink/70">지도에서 영역을 그리세요.</p>
         )}

@@ -32,6 +32,8 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
     });
   };
 
+  const onClear = () => setBbox(null);
+
   const onDownload = () => {
     if (!state.jobId) return;
     // 결과 엔드포인트는 Content-Disposition: attachment(zip) — 페이지 내비게이션이 아니라
@@ -49,7 +51,7 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
     <div className="grid h-screen grid-cols-1 md:grid-cols-[2fr_1fr]">
       <div className="relative h-full min-h-[50vh]">{renderMap(setBbox)}</div>
       {idle ? (
-        <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} />
+        <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} onClear={onClear} />
       ) : (
         <ProgressPanel state={state} onDownload={onDownload} onReset={reset} />
       )}
