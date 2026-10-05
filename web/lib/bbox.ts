@@ -8,7 +8,9 @@ export function spanDeg(b: Bbox): [number, number] {
   return [e - w, n - s];
 }
 
-// S1(service/models.py) 가드와 바이트 단위 동일: (span) > MAX_SPAN_DEG 면 거부, 같으면 허용.
+// S1(service/models.py)의 두 검증을 합친 단일 게이트: ①퇴화/역전(span<=0) 거부(S1의 w<e·s<n)
+//   ②한 변 초과(span>MAX_SPAN_DEG) 거부, 같으면 허용. true면 S1이 받아들이는 bbox와 동치.
+// 바이트 단위 동일: (span) > MAX_SPAN_DEG 면 거부, 같으면 허용.
 // epsilon 없음 — JS와 파이썬의 IEEE-754 뺄셈 결과가 동일하므로 같은 입력엔 같은 판정.
 // (126.9 같은 원점에서 "정확히 0.2" 박스는 뺄셈 노이즈로 0.2를 미세 초과 → S1도 프론트도 거부.
 //  epsilon을 넣으면 프론트만 통과시켜 S1 400과 어긋나므로 쓰지 않는다 — 프론트/S1 패리티 우선.)
