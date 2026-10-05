@@ -1,0 +1,33 @@
+"""워커: 소스 fetch(캐시) → convert() 그대로 호출 → 출력 zip. 프로세스 풀에서 실행.
+
+엔진 로직 재구현 없음(정확성=단일 진실 소스). 예외는 호출자(jobs)가 잡아 failed 매핑.
+"""
+import os
+import zipfile
+
+from . import sources
+from terrain_engine import Options, convert
+
+
+def run_job(bbox, options, key, work_dir, cache_dir):
+    """fetch→convert→zip. -> zip 경로. 실패 시 예외 그대로 raise(fail-fast)."""
+    os.makedirs(work_dir, exist_ok=True)
+    layers = sources.fetch_all(bbox, key, cache_dir)
+    opt = Options(
+        out_dir=work_dir,
+        grid=int(options.get("grid", 200)),
+        formats=tuple(options["formats"]),
+        flat_slabs=bool(options.get("flat_slabs", False)),
+        flatten=bool(options.get("flatten", False)),
+        texture=bool(options.get("texture", False)),
+    )
+    report = convert(
+        layers["dem_path"], tuple(bbox), opt,
+        buildings=layers.get("buildings"), cadastre=layers.get("cadastre"),
+        landcover=layers.get("landcover"), roads=layers.get("roads"))
+    zip_path = os.path.join(work_dir, "result.zip")
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in report.files.values():
+            if path and os.path.exists(path):
+                z.write(path, arcname=os.path.basename(path))
+    return zip_path
