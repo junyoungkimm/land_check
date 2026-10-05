@@ -11,5 +11,6 @@ export default defineConfig({
     exclude: ["e2e/**", "node_modules/**"],
     passWithNoTests: true,
   },
-  resolve: { alias: { "@": path.resolve(__dirname, ".") } },
+  // .mts(ESM)라 __dirname이 없음 → import.meta.dirname(Node 20.11+/24) 사용.
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, ".") } },
 });

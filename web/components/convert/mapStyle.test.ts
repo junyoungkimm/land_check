@@ -24,4 +24,19 @@ describe("buildMapStyle", () => {
     expect(style.layers[0].type).toBe("raster");
     expect((style.layers[0] as { source?: string }).source).toBe("base");
   });
+
+  it("커스텀 타일 + attribution 미설정이면 빈 문자열이 아니라 눈에 띄는 기본값(출처 누락 방지)", () => {
+    // 운영자가 NEXT_PUBLIC_MAP_TILE_URL만 켜고 attribution을 깜빡해도 지도에 출처가
+    // 조용히 사라지면 안 된다(VWorld 등 ToS는 출처표시 필수). fail-visible로 둔다.
+    const style = buildMapStyle("https://tiles.example.com/{z}/{x}/{y}.png", undefined);
+    const src = style.sources.base as { attribution?: string };
+    expect(src.attribution).toBeTruthy();
+    expect(src.attribution).not.toBe("");
+  });
+
+  it("커스텀 타일 + 빈 문자열 attribution도 기본값으로 대체(??가 아니라 || 의미)", () => {
+    const style = buildMapStyle("https://tiles.example.com/{z}/{x}/{y}.png", "");
+    const src = style.sources.base as { attribution?: string };
+    expect(src.attribution).toBeTruthy();
+  });
 });
