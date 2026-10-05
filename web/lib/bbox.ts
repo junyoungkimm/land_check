@@ -30,6 +30,23 @@ export function bboxAreaKm2(b: Bbox): number {
   return widthKm * heightKm;
 }
 
+// 지도 사각형(폴리곤 외곽 링, [lon,lat] 위치 배열)에서 bbox 추출. 꼭짓점 순서 무관.
+// 빈 링이면 null(지우개·미완성 도형 방어). MapCanvas finish 핸들러가 사용.
+export function ringToBbox(ring: number[][]): Bbox | null {
+  if (ring.length === 0) return null;
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  for (const [lon, lat] of ring) {
+    if (lon < w) w = lon;
+    if (lon > e) e = lon;
+    if (lat < s) s = lat;
+    if (lat > n) n = lat;
+  }
+  return [w, s, e, n];
+}
+
 export function formatBbox(b: Bbox): string {
   const [w, s, e, n] = b;
   const f = (x: number) => x.toFixed(5);
