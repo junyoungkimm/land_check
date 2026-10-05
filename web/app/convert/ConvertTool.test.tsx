@@ -1,0 +1,52 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ConvertTool } from "./ConvertTool";
+import type { Bbox } from "@/lib/bbox";
+
+function jsonRes(obj: unknown, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+const gyerim: Bbox = [126.912, 35.158, 126.922, 35.168];
+
+// 가짜 지도: 버튼 클릭으로 bbox를 프로그램 주입(실제 WebGL 지도 대체).
+function FakeMap({ onBboxChange }: { onBboxChange: (b: Bbox | null) => void }) {
+  return (
+    <button data-testid="fake-draw" onClick={() => onBboxChange(gyerim)}>
+      draw
+    </button>
+  );
+}
+
+describe("ConvertTool 상태 머신", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("빈 상태 → 영역 선택 → 변환 → 완료 다운로드", async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "queued" }, 202)) // POST
+      .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "done" })); // poll 1
+
+    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+
+    // ⓞ 빈 상태
+    expect(screen.getByText(/영역을 그리세요/)).toBeInTheDocument();
+
+    // ① 영역 선택
+    await userEvent.click(screen.getByTestId("fake-draw"));
+    const convertBtn = screen.getByRole("button", { name: /변환하기/ });
+    expect(convertBtn).toBeEnabled();
+
+    // ② 변환
+    await userEvent.click(convertBtn);
+
+    // ③ 완료
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /다운로드/ })).toBeInTheDocument(),
+    );
+  });
+});
