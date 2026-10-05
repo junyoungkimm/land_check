@@ -36,4 +36,16 @@ describe("GET /api/jobs/[id]/result zip 프록시", () => {
     const res = await GET(new Request("http://localhost/api/jobs/x/result"), ctx("x"));
     expect(res.status).toBe(409);
   });
+
+  it("존재하지 않는 잡은 404 전파(done과 구분되는 계약 케이스)", async () => {
+    (fetch as any).mockResolvedValue(
+      new Response(JSON.stringify({ detail: "job not found" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const res = await GET(new Request("http://localhost/api/jobs/nope/result"), ctx("nope"));
+    expect(res.status).toBe(404);
+    expect((await res.json()).detail).toContain("job not found");
+  });
 });

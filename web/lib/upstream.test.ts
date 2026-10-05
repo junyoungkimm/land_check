@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { upstreamFetch, upstreamUrl } from "./upstream";
+import { upstreamFetch, upstreamUrl, UPSTREAM_TIMEOUT_MS } from "./upstream";
 
 describe("upstream 헬퍼", () => {
   beforeEach(() => {
@@ -34,5 +34,34 @@ describe("upstream 헬퍼", () => {
   it("미설정 env도 null(throw 삼켜 502로)", async () => {
     delete process.env.S1_BASE_URL;
     expect(await upstreamFetch("/jobs")).toBeNull();
+  });
+
+  it("헤더 수신 후에는 타임아웃이 바디 스트림을 끊지 않는다(큰 zip 다운로드 보호)", async () => {
+    vi.useFakeTimers();
+    let captured: AbortSignal | undefined;
+    (fetch as any).mockImplementation((_url: string, init: RequestInit) => {
+      captured = init.signal ?? undefined;
+      return Promise.resolve(new Response("zip-body", { status: 200 })); // 헤더 즉시 도착
+    });
+    const res = await upstreamFetch("/jobs/x/result");
+    expect(res?.status).toBe(200);
+    // 타임아웃을 한참 지나도(바디 스트리밍 중) signal은 abort되지 않아야 함.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(captured?.aborted).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("연결 단계 타임아웃: 응답 전 상한 초과 시 abort→null", async () => {
+    vi.useFakeTimers();
+    (fetch as any).mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }), // 영원히 헤더 안 옴 → 타임아웃이 abort
+    );
+    const p = upstreamFetch("/jobs");
+    await vi.advanceTimersByTimeAsync(UPSTREAM_TIMEOUT_MS + 1);
+    expect(await p).toBeNull();
+    vi.useRealTimers();
   });
 });
