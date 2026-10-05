@@ -20,6 +20,12 @@ export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 
 
   useEffect(() => {
     if (!ref.current) return;
+
+    // e2e/수동 테스트용 좌표 주입 훅(지도 드래그 상호작용 대체 — 스펙 §7 "좌표 프로그램 주입 허용").
+    // 지도 초기화보다 먼저 등록해 headless WebGL 상태와 무관하게 bbox 주입이 동작하도록 한다.
+    const win = window as unknown as { __setBbox?: (b: Bbox) => void };
+    win.__setBbox = (b: Bbox) => onBboxChange(b);
+
     const map = new maplibregl.Map({
       container: ref.current,
       style: buildMapStyle(
@@ -54,6 +60,7 @@ export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 
     });
 
     return () => {
+      delete win.__setBbox;
       draw.stop();
       map.remove();
     };
