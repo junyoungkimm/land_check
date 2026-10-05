@@ -37,11 +37,15 @@ def fetch_all(bbox, key, cache_dir):
     meta_path = os.path.join(sdir, "layers.json")
     dem_path = os.path.join(sdir, "dem.tif")
     if os.path.exists(meta_path) and os.path.exists(dem_path):
-        layers = json.load(open(meta_path))            # 캐시 히트
+        with open(meta_path) as f:                     # 캐시 히트(meta=커밋 마커)
+            layers = json.load(f)
     else:
         os.makedirs(sdir, exist_ok=True)
-        layers = _fetch_layers(bbox, key, dem_path)
-        json.dump(layers, open(meta_path, "w"))
+        layers = _fetch_layers(bbox, key, dem_path)    # dem.tif 먼저 기록
+        tmp = meta_path + ".tmp"                        # 원자적 커밋: meta 존재 ⇒ 완전
+        with open(tmp, "w") as f:
+            json.dump(layers, f)
+        os.replace(tmp, meta_path)
     layers = dict(layers)
     layers["dem_path"] = dem_path
     return layers

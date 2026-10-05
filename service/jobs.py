@@ -51,7 +51,9 @@ class JobManager:
         try:
             zip_path = fut.result()
             cached = self._result_cache_path(j["rkey"])
-            shutil.copyfile(zip_path, cached)      # 결과 캐시에 적재
+            tmp = cached + ".tmp"                   # 원자적 커밋: cached 존재 ⇒ 완전
+            shutil.copyfile(zip_path, tmp)
+            os.replace(tmp, cached)
             j.update(status="done", result=cached, future=None)
         except Exception as e:                     # fail-fast: 예외 → failed
             j.update(status="failed", error=f"{type(e).__name__}: {e}", future=None)
