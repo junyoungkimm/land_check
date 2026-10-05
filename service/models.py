@@ -9,6 +9,11 @@ ALLOWED_FORMATS = {
     "colorplan_dxf", "skp", "fbx", "3ds",
 }
 
+# 자원 상한 — HTTP 노출 서비스 보호(속도·정확성 원칙). 대상지 단위 모델러라
+# 전국급 과대요청은 OOM/디스크폭주/수시간 잡 → fail-fast로 400 거부.
+MAX_SPAN_DEG = 0.2   # bbox 한 변 최대 ~0.2도(≈20km). 계림동 데모는 ~0.01도.
+MAX_GRID = 400       # 격자 상한(400²=16만 정점). 실사용 200.
+
 
 class JobRequest(BaseModel):
     bbox: List[float]          # [west, south, east, north] EPSG:4326
@@ -26,6 +31,11 @@ class JobRequest(BaseModel):
         w, s, e, n = self.bbox
         if not (w < e and s < n):
             raise ValueError("bbox min must be < max (west<east, south<north)")
+        if (e - w) > MAX_SPAN_DEG or (n - s) > MAX_SPAN_DEG:   # 자원 상한
+            raise ValueError(f"bbox too large (max {MAX_SPAN_DEG}° per side ≈ 20km)")
+        grid = self.options.get("grid")
+        if grid is not None and not (2 <= int(grid) <= MAX_GRID):
+            raise ValueError(f"grid must be between 2 and {MAX_GRID}")
         fmts = self.options.get("formats")
         if not fmts:
             raise ValueError("options.formats must be a non-empty list")
