@@ -85,4 +85,47 @@ describe("useJob 폴링 훅", () => {
     act(() => result.current.reset());
     expect(result.current.state.phase).toBe("idle");
   });
+
+  it("언마운트 시 폴링 중단 — 떠난 뒤 fetch 스팸·setState 누수 없음", async () => {
+    (fetch as any)
+      .mockResolvedValueOnce(jsonRes({ job_id: "u1", status: "queued" }, 202)) // POST
+      .mockResolvedValue(jsonRes({ job_id: "u1", status: "running" })); // 폴링은 계속 running(비종단)
+
+    const { result, unmount } = renderHook(() => useJob(1000));
+    await act(async () => {
+      await result.current.start([1, 2, 3, 4], { formats: ["obj"] });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000); // poll 1 → running(타이머 재arming)
+    });
+    const callsBefore = (fetch as any).mock.calls.length;
+
+    unmount(); // cleanup: stopped=true + clear()
+    await vi.advanceTimersByTimeAsync(5000); // 5 인터벌 더 — 아무 fetch도 안 나가야 함
+
+    expect((fetch as any).mock.calls.length).toBe(callsBefore);
+  });
+
+  it("in-flight POST 중 reset → idle 고정(스턱 polling 아님)", async () => {
+    let resolvePost!: (r: Response) => void;
+    (fetch as any).mockReturnValueOnce(
+      new Promise<Response>((r) => {
+        resolvePost = r;
+      }),
+    );
+
+    const { result } = renderHook(() => useJob(1000));
+    let startPromise: Promise<void>;
+    act(() => {
+      startPromise = result.current.start([1, 2, 3, 4], { formats: ["obj"] });
+    });
+    // POST 응답 전에 reset
+    act(() => result.current.reset());
+    // 이제 늦게 POST가 성공 응답 → start가 재개하지만 stopped 가드로 상태 복원 안 함
+    await act(async () => {
+      resolvePost(jsonRes({ job_id: "late", status: "queued" }, 202));
+      await startPromise;
+    });
+    expect(result.current.state.phase).toBe("idle");
+  });
 });
