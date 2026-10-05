@@ -79,4 +79,23 @@ describe("GET /api/geocode 프록시", () => {
     expect(JSON.stringify(body)).not.toContain("VWORLD_KEY");
     expect((fetch as any).mock.calls.length).toBe(0);
   });
+
+  it("상류가 멈추면 TIMEOUT_MS 후 abort → 502(타이머 누수 없음)", async () => {
+    vi.useFakeTimers();
+    try {
+      // 두 질의 모두 영원히 헤더 안 옴 → 타임아웃이 abort → reject → allSettled 전부 실패 → 502
+      (fetch as any).mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          }),
+      );
+      const p = GET(req("역삼"));
+      await vi.advanceTimersByTimeAsync(8_000 + 1); // TIMEOUT_MS
+      const res = await p;
+      expect(res.status).toBe(502);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

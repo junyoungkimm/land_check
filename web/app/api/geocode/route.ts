@@ -4,7 +4,8 @@ import { parseVworldSearch, type GeocodeResult } from "@/lib/geocode";
 export const dynamic = "force-dynamic"; // 검색 프록시는 캐시 금지
 
 const VWORLD_SEARCH = "https://api.vworld.kr/req/search";
-const SIZE = 8;
+const UPSTREAM_PAGE_SIZE = 8; // VWorld 질의당 요청 건수
+const MAX_RESULTS = 8; // 병합·중복제거 후 최종 반환 상한
 const TIMEOUT_MS = 8_000;
 
 function buildUrl(q: string, key: string, type: "district" | "address"): string {
@@ -15,7 +16,7 @@ function buildUrl(q: string, key: string, type: "district" | "address"): string 
     version: "2.0",
     crs: "EPSG:4326",
     format: "json",
-    size: String(SIZE),
+    size: String(UPSTREAM_PAGE_SIZE),
     type,
     category,
     query: q,
@@ -71,6 +72,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ detail: "search upstream unreachable" }, { status: 502 });
   }
 
-  const merged = dedupe(ok.flatMap((s) => s.value)).slice(0, SIZE);
+  const merged = dedupe(ok.flatMap((s) => s.value)).slice(0, MAX_RESULTS);
   return NextResponse.json({ results: merged });
 }
