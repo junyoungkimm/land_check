@@ -17,16 +17,23 @@ export function SearchBox({ onSelect }: Props) {
   const [status, setStatus] = useState<Status>("idle");
   const [open, setOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const skipNextFetchRef = useRef(false);
 
   useEffect(() => {
-    const query = q.trim();
-    if (query.length < MIN_CHARS) {
-      setStatus("idle");
-      setResults([]);
-      setOpen(false);
+    // choose()가 setQ(r.name)로 q를 바꿀 때는 재검색/재오픈 금지(결과 선택 후 드롭다운 유지 닫힘).
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
       return;
     }
+    const query = q.trim();
+    // 길이 가드는 타이머 콜백 안에서 — 이펙트 본문 동기 setState 금지(react-hooks/set-state-in-effect).
     const timer = setTimeout(async () => {
+      if (query.length < MIN_CHARS) {
+        setStatus("idle");
+        setResults([]);
+        setOpen(false);
+        return;
+      }
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -44,10 +51,14 @@ export function SearchBox({ onSelect }: Props) {
         setStatus("error");
       }
     }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort(); // 키 입력/언마운트 시 진행 중 요청 취소(누수·경쟁 방지)
+    };
   }, [q]);
 
   const choose = (r: GeocodeResult) => {
+    skipNextFetchRef.current = true; // 다음 q 변경(아래 setQ)은 재검색하지 않음
     onSelect(r);
     setQ(r.name);
     setOpen(false);
@@ -70,7 +81,7 @@ export function SearchBox({ onSelect }: Props) {
       {open && (
         <ul className="mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-white text-sm shadow-lg">
           {status === "loading" && <li className="px-3 py-2 text-ink/60">검색 중…</li>}
-          {status === "error" && <li className="px-3 py-2 text-accent">검색 실패 — 잠시 후 다시 시도하세요.</li>}
+          {status === "error" && <li role="alert" className="px-3 py-2 text-accent">검색 실패 — 잠시 후 다시 시도하세요.</li>}
           {status === "done" && results.length === 0 && <li className="px-3 py-2 text-ink/60">검색 결과 없음</li>}
           {status === "done" &&
             results.map((r, i) => (

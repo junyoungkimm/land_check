@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchBox } from "./SearchBox";
 
@@ -46,5 +46,19 @@ describe("SearchBox", () => {
     render(<SearchBox onSelect={vi.fn()} />);
     await userEvent.type(screen.getByRole("searchbox"), "역삼");
     expect(await screen.findByText(/검색 실패/)).toBeInTheDocument();
+  });
+
+  it("결과 선택 후 재검색·재오픈 안 함(드롭다운 닫힌 채 유지)", async () => {
+    (fetch as any).mockResolvedValue(
+      jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
+    );
+    render(<SearchBox onSelect={vi.fn()} />);
+    await userEvent.type(screen.getByRole("searchbox"), "역삼");
+    await userEvent.click(await screen.findByText("역삼동"));
+    const callsAfterSelect = (fetch as any).mock.calls.length;
+    // 디바운스(300ms)를 지나도 재검색이 발생하지 않고 드롭다운이 다시 열리지 않아야 함
+    await new Promise((r) => setTimeout(r, 450));
+    expect((fetch as any).mock.calls.length).toBe(callsAfterSelect);
+    expect(screen.queryByRole("list")).toBeNull(); // 드롭다운 <ul> 없음
   });
 });
