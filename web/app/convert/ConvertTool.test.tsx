@@ -76,6 +76,11 @@ describe("ConvertTool 상태 머신", () => {
     expect(calls).toEqual(["flyTo", "dropPin", "suggestArea"]);
   });
 
+  it("헤더에 홈(/) 복귀 링크가 있다", () => {
+    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    expect(screen.getByRole("link", { name: "land_check" })).toHaveAttribute("href", "/");
+  });
+
   it("영역 지우기 → clearSelection 호출", async () => {
     const calls: string[] = [];
     const controller: MapController = {

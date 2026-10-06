@@ -7,6 +7,7 @@ import { useJob } from "@/lib/useJob";
 import { Sidebar, type SidebarValue } from "@/components/convert/Sidebar";
 import { SearchBox } from "@/components/convert/SearchBox";
 import { ProgressPanel } from "@/components/convert/ProgressPanel";
+import { ConvertHeader } from "@/components/convert/ConvertHeader";
 import type { MapController } from "@/components/convert/MapCanvas";
 
 type Props = {
@@ -59,23 +60,28 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
   };
 
   return (
-    <div className="grid h-screen grid-cols-1 md:grid-cols-[2fr_1fr]">
-      <div className="relative h-full min-h-[50vh]">
-        {/* react-hooks/refs: onReady는 콜백 ref(ref={el => ref.current = el})와 동치인 명령형
-            핸드오프다 — 렌더 출력을 읽지 않고 쓰기만 하며, 실제 MapCanvas는 map.on("load")
-            핸들러(렌더 이후)에서만 호출한다. 린트는 "ref=" 속성만 면제해 커스텀 onReady 인자를
-            오탐 처리한다. */}
-        {/* eslint-disable-next-line react-hooks/refs */}
-        {renderMap(setBbox, (c) => {
-          controllerRef.current = c;
-        })}
-        <SearchBox onSelect={onSelect} />
+    <div className="flex h-screen flex-col">
+      <ConvertHeader />
+      {/* min-h-0: flex 자식 기본 min-height:auto가 축소를 막아 지도 높이 계산이 깨지는 것 방지
+          (지도 컨테이너가 '뷰포트−헤더' 높이를 정확히 받도록). */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[2fr_1fr]">
+        <div className="relative h-full min-h-[50vh]">
+          {/* react-hooks/refs: onReady는 콜백 ref(ref={el => ref.current = el})와 동치인 명령형
+              핸드오프다 — 렌더 출력을 읽지 않고 쓰기만 하며, 실제 MapCanvas는 map.on("load")
+              핸들러(렌더 이후)에서만 호출한다. 린트는 "ref=" 속성만 면제해 커스텀 onReady 인자를
+              오탐 처리한다. */}
+          {/* eslint-disable-next-line react-hooks/refs */}
+          {renderMap(setBbox, (c) => {
+            controllerRef.current = c;
+          })}
+          <SearchBox onSelect={onSelect} />
+        </div>
+        {idle ? (
+          <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} onClear={onClear} />
+        ) : (
+          <ProgressPanel state={state} onDownload={onDownload} onReset={reset} />
+        )}
       </div>
-      {idle ? (
-        <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} onClear={onClear} />
-      ) : (
-        <ProgressPanel state={state} onDownload={onDownload} onReset={reset} />
-      )}
     </div>
   );
 }
