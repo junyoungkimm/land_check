@@ -61,4 +61,43 @@ describe("SearchBox", () => {
     expect((fetch as any).mock.calls.length).toBe(callsAfterSelect);
     expect(screen.queryByRole("list")).toBeNull(); // 드롭다운 <ul> 없음
   });
+
+  it("Esc 키로 드롭다운 닫힘", async () => {
+    (fetch as any).mockResolvedValue(
+      jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
+    );
+    render(<SearchBox onSelect={vi.fn()} />);
+    const box = screen.getByRole("searchbox");
+    await userEvent.type(box, "역삼");
+    await screen.findByText("역삼동"); // 드롭다운 열림
+    await userEvent.type(box, "{Escape}");
+    expect(screen.queryByRole("list")).toBeNull(); // 닫힘
+  });
+
+  it("바깥 클릭으로 드롭다운 닫힘", async () => {
+    (fetch as any).mockResolvedValue(
+      jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
+    );
+    render(
+      <div>
+        <SearchBox onSelect={vi.fn()} />
+        <button data-testid="outside">바깥</button>
+      </div>,
+    );
+    await userEvent.type(screen.getByRole("searchbox"), "역삼");
+    await screen.findByText("역삼동"); // 드롭다운 열림
+    await userEvent.click(screen.getByTestId("outside"));
+    expect(screen.queryByRole("list")).toBeNull(); // 닫힘
+  });
+
+  it("바깥 클릭이 결과 선택을 막지 않음(컨테이너 내부 클릭)", async () => {
+    (fetch as any).mockResolvedValue(
+      jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
+    );
+    const onSelect = vi.fn();
+    render(<SearchBox onSelect={onSelect} />);
+    await userEvent.type(screen.getByRole("searchbox"), "역삼");
+    await userEvent.click(await screen.findByText("역삼동"));
+    expect(onSelect).toHaveBeenCalledTimes(1); // 바깥클릭 리스너가 내부 클릭을 삼키지 않음
+  });
 });

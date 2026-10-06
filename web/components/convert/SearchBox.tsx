@@ -18,6 +18,7 @@ export function SearchBox({ onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const skipNextFetchRef = useRef(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     // choose()가 setQ(r.name)로 q를 바꿀 때는 재검색/재오픈 금지(결과 선택 후 드롭다운 유지 닫힘).
@@ -57,6 +58,19 @@ export function SearchBox({ onSelect }: Props) {
     };
   }, [q]);
 
+  // 드롭다운이 열려 있는 동안만 바깥 클릭을 감지해 닫는다. mousedown은 결과 버튼의 onClick(choose)보다
+  // 먼저 발생하지만, 컨테이너 내부(결과 포함) 클릭은 contains로 걸러내므로 선택을 막지 않는다.
+  useEffect(() => {
+    if (!open) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, [open]);
+
   const choose = (r: GeocodeResult) => {
     skipNextFetchRef.current = true; // 다음 q 변경(아래 setQ)은 재검색하지 않음
     onSelect(r);
@@ -66,12 +80,15 @@ export function SearchBox({ onSelect }: Props) {
   };
 
   return (
-    <div className="absolute left-3 top-3 z-10 w-72 max-w-[calc(100%-1.5rem)]">
+    <div ref={containerRef} className="absolute left-3 top-3 z-10 w-72 max-w-[calc(100%-1.5rem)]">
       <input
         type="search"
         role="searchbox"
         value={q}
         onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
         placeholder="구·동 또는 주소 검색"
         className={cn(
           "w-full rounded-md border border-line bg-white px-3 py-2 text-sm shadow-sm text-ink",
