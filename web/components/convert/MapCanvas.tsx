@@ -76,7 +76,9 @@ export function MapCanvas({ onBboxChange, onReady, center = [126.917, 35.163], z
           const feature = rectFeature(bbox, crypto.randomUUID()) as unknown as GeoJSONStoreFeatures;
           const validation = draw.addFeatures([feature]);
           if (!validation.every((v) => v.valid)) {
+            // 거부되면 지도에 사각형이 없으므로 bbox도 올리지 않는다(팬텀 면적 방지).
             console.error("[map] suggestArea rejected:", validation);
+            return;
           }
           onBboxChange(bbox);
         },
