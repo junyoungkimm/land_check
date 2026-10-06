@@ -12,7 +12,7 @@ export function ConvertHeader() {
         <Link href="/" className="text-ink/70 transition hover:text-ink">
           홈
         </Link>
-        <Link href="/convert" aria-current="page" className="font-medium text-accent">
+        <Link href="/convert" aria-current="page" className="font-medium text-accent-strong">
           변환
         </Link>
       </nav>
