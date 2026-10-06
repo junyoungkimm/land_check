@@ -6,16 +6,26 @@ import { TerraDraw, TerraDrawRectangleMode } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Bbox } from "@/lib/bbox";
-import { ringToBbox } from "@/lib/bbox";
+import { ringToBbox, suggestBboxAround } from "@/lib/bbox";
+import { rectFeature } from "@/lib/rectFeature";
+import type { GeoJSONStoreFeatures } from "terra-draw";
 import { buildMapStyle } from "./mapStyle";
+
+export type MapController = {
+  flyTo: (lat: number, lon: number) => void;
+  dropPin: (lat: number, lon: number) => void;
+  suggestArea: (lat: number, lon: number) => void;
+  clearSelection: () => void;
+};
 
 type Props = {
   onBboxChange: (bbox: Bbox | null) => void;
+  onReady?: (controller: MapController) => void;
   center?: [number, number];
   zoom?: number;
 };
 
-export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 }: Props) {
+export function MapCanvas({ onBboxChange, onReady, center = [126.917, 35.163], zoom = 14 }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -36,6 +46,14 @@ export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 
       zoom,
     });
 
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(
+      new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }),
+      "top-right",
+    );
+
+    let marker: maplibregl.Marker | null = null;
+
     // adapter v1.4.1: 설정은 { map } 만 — 구버전의 lib 인자는 제거됨.
     const draw = new TerraDraw({
       adapter: new TerraDrawMapLibreGLAdapter({ map }),
@@ -45,6 +63,33 @@ export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 
     map.on("load", () => {
       draw.start();
       draw.setMode("rectangle");
+
+      const controller: MapController = {
+        flyTo: (lat, lon) => map.flyTo({ center: [lon, lat], zoom: 14 }),
+        dropPin: (lat, lon) => {
+          marker?.remove();
+          marker = new maplibregl.Marker().setLngLat([lon, lat]).addTo(map);
+        },
+        suggestArea: (lat, lon) => {
+          const bbox = suggestBboxAround(lat, lon);
+          draw.clear(); // 단일 영역 유지(중복 id "already exists" 방지)
+          const feature = rectFeature(bbox, crypto.randomUUID()) as unknown as GeoJSONStoreFeatures;
+          const validation = draw.addFeatures([feature]);
+          if (!validation.every((v) => v.valid)) {
+            // 거부되면 지도에 사각형이 없으므로 bbox도 올리지 않는다(팬텀 면적 방지).
+            console.error("[map] suggestArea rejected:", validation);
+            return;
+          }
+          onBboxChange(bbox);
+        },
+        clearSelection: () => {
+          draw.clear();
+          marker?.remove();
+          marker = null;
+          onBboxChange(null);
+        },
+      };
+      onReady?.(controller);
     });
 
     // 사각형 완성 시 bbox 추출. 새로 그리면 기존 사각형 제거(단일 영역 유지).
@@ -61,6 +106,7 @@ export function MapCanvas({ onBboxChange, center = [126.917, 35.163], zoom = 14 
 
     return () => {
       delete win.__setBbox;
+      marker?.remove();
       draw.stop();
       map.remove();
     };

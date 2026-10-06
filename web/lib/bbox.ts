@@ -52,3 +52,12 @@ export function formatBbox(b: Bbox): string {
   const f = (x: number) => x.toFixed(5);
   return `W ${f(w)} · S ${f(s)} · E ${f(e)} · N ${f(n)}`;
 }
+
+// 중심점(lat,lon) 둘레로 ±span/2 정사각 각도 bbox. 검색 결과→기본 제안 영역용.
+// 경도 코사인 보정 생략(표시·변환 모두 각도 기준이라 일관). 기본 0.01°≈1km(계림동 데모 규모,
+// MAX_SPAN_DEG=0.2 가드 내). 부동소수 잡음을 피하려 반-스팬을 먼저 구해 양쪽에 대칭 적용.
+// (파라미터명은 모듈의 spanDeg() 함수와 혼동 없게 span으로 둔다.)
+export function suggestBboxAround(lat: number, lon: number, span = 0.01): Bbox {
+  const h = span / 2;
+  return [lon - h, lat - h, lon + h, lat + h];
+}

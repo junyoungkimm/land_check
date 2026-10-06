@@ -10,5 +10,9 @@ const MapCanvas = dynamic(
 );
 
 export default function ConvertPage() {
-  return <ConvertTool renderMap={(onBbox) => <MapCanvas onBboxChange={onBbox} />} />;
+  return (
+    <ConvertTool
+      renderMap={(onBbox, onReady) => <MapCanvas onBboxChange={onBbox} onReady={onReady} />}
+    />
+  );
 }

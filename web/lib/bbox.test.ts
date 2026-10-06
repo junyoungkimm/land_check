@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { spanDeg, withinSpanGuard, bboxAreaKm2, formatBbox, ringToBbox, type Bbox } from "./bbox";
+import { spanDeg, withinSpanGuard, bboxAreaKm2, formatBbox, ringToBbox, suggestBboxAround, type Bbox } from "./bbox";
 import { MAX_SPAN_DEG } from "./constants";
 
 const gyerim: Bbox = [126.912, 35.158, 126.922, 35.168]; // 계림동 ~0.01°
@@ -66,5 +66,32 @@ describe("ringToBbox (지도 사각형 → bbox)", () => {
 
   it("빈 링이면 null", () => {
     expect(ringToBbox([])).toBeNull();
+  });
+});
+
+describe("suggestBboxAround (중심→기본 사각형)", () => {
+  it("중심점을 기준으로 ±span/2 정사각 bbox", () => {
+    // toEqual 금지: 35.163 - 0.005 === 35.157999999999994 (IEEE-754). 라운딩 안 함.
+    const [w, s, e, n] = suggestBboxAround(35.163, 126.917); // 계림동, 기본 span 0.01
+    expect(w).toBeCloseTo(126.912, 9);
+    expect(s).toBeCloseTo(35.158, 9);
+    expect(e).toBeCloseTo(126.922, 9);
+    expect(n).toBeCloseTo(35.168, 9);
+  });
+
+  it("중심이 bbox 정중앙", () => {
+    const [w, s, e, n] = suggestBboxAround(35.163, 126.917);
+    expect((w + e) / 2).toBeCloseTo(126.917, 9);
+    expect((s + n) / 2).toBeCloseTo(35.163, 9);
+  });
+
+  it("기본 span은 가드(MAX_SPAN_DEG) 이내라 변환 가능", () => {
+    expect(withinSpanGuard(suggestBboxAround(35.163, 126.917))).toBe(true);
+  });
+
+  it("span 인자를 받아 크기 조절", () => {
+    const b = suggestBboxAround(0, 0, 0.2);
+    expect(spanDeg(b)[0]).toBeCloseTo(0.2, 9);
+    expect(spanDeg(b)[1]).toBeCloseTo(0.2, 9);
   });
 });
