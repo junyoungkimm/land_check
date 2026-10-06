@@ -1,14 +1,20 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Bbox } from "@/lib/bbox";
+import type { GeocodeResult } from "@/lib/geocode";
 import { useJob } from "@/lib/useJob";
 import { Sidebar, type SidebarValue } from "@/components/convert/Sidebar";
+import { SearchBox } from "@/components/convert/SearchBox";
 import { ProgressPanel } from "@/components/convert/ProgressPanel";
+import type { MapController } from "@/components/convert/MapCanvas";
 
 type Props = {
-  // 지도 렌더러 주입(테스트에서 가짜 맵 대체 가능).
-  renderMap: (onBboxChange: (b: Bbox | null) => void) => ReactNode;
+  // 지도 렌더러 주입(테스트에서 가짜 맵 대체). onReady로 명령형 컨트롤러를 받는다.
+  renderMap: (
+    onBboxChange: (b: Bbox | null) => void,
+    onReady: (c: MapController) => void,
+  ) => ReactNode;
   pollMs?: number;
 };
 
@@ -18,13 +24,23 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
   const [bbox, setBbox] = useState<Bbox | null>(null);
   const [value, setValue] = useState<SidebarValue>(DEFAULTS);
   const { state, start, reset } = useJob(pollMs);
+  const controllerRef = useRef<MapController | null>(null);
 
   const idle = state.phase === "idle";
+
+  const onSelect = (r: GeocodeResult) => {
+    const c = controllerRef.current;
+    if (!c) return;
+    c.flyTo(r.lat, r.lon);
+    c.dropPin(r.lat, r.lon);
+    c.suggestArea(r.lat, r.lon); // 내부에서 onBboxChange(bbox) 호출 → 사이드바 영역 갱신
+  };
+
+  const onClear = () => controllerRef.current?.clearSelection();
 
   const onConvert = () => {
     if (!bbox) return;
     start(bbox, {
-      // UI camelCase → S1 계약 snake_case 매핑.
       formats: value.formats,
       flat_slabs: value.flatSlabs,
       flatten: value.flatten,
@@ -32,13 +48,8 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
     });
   };
 
-  const onClear = () => setBbox(null);
-
   const onDownload = () => {
     if (!state.jobId) return;
-    // 결과 엔드포인트는 Content-Disposition: attachment(zip) — 페이지 내비게이션이 아니라
-    // 파일 다운로드다. 라우터 push 대신 앵커 클릭으로 브라우저 다운로드를 트리거한다
-    // (파일명은 서버 Content-Disposition이 결정).
     const a = document.createElement("a");
     a.href = `/api/jobs/${state.jobId}/result`;
     a.rel = "noopener";
@@ -49,7 +60,17 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
 
   return (
     <div className="grid h-screen grid-cols-1 md:grid-cols-[2fr_1fr]">
-      <div className="relative h-full min-h-[50vh]">{renderMap(setBbox)}</div>
+      <div className="relative h-full min-h-[50vh]">
+        {/* react-hooks/refs: onReady는 콜백 ref(ref={el => ref.current = el})와 동치인 명령형
+            핸드오프다 — 렌더 출력을 읽지 않고 쓰기만 하며, 실제 MapCanvas는 map.on("load")
+            핸들러(렌더 이후)에서만 호출한다. 린트는 "ref=" 속성만 면제해 커스텀 onReady 인자를
+            오탐 처리한다. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
+        {renderMap(setBbox, (c) => {
+          controllerRef.current = c;
+        })}
+        <SearchBox onSelect={onSelect} />
+      </div>
       {idle ? (
         <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} onClear={onClear} />
       ) : (

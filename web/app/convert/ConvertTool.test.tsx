@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConvertTool } from "./ConvertTool";
 import type { Bbox } from "@/lib/bbox";
+import type { MapController } from "@/components/convert/MapCanvas";
 
 function jsonRes(obj: unknown, status = 200) {
   return new Response(JSON.stringify(obj), {
@@ -48,5 +49,52 @@ describe("ConvertTool 상태 머신", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /다운로드/ })).toBeInTheDocument(),
     );
+  });
+
+  it("검색 결과 선택 → flyTo·dropPin·suggestArea 호출", async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
+    );
+    const calls: string[] = [];
+    const controller: MapController = {
+      flyTo: () => calls.push("flyTo"),
+      dropPin: () => calls.push("dropPin"),
+      suggestArea: () => calls.push("suggestArea"),
+      clearSelection: () => calls.push("clear"),
+    };
+    render(
+      <ConvertTool
+        renderMap={(onBbox, onReady) => {
+          onReady?.(controller);
+          return <FakeMap onBboxChange={onBbox} />;
+        }}
+        pollMs={5}
+      />,
+    );
+    await userEvent.type(screen.getByRole("searchbox"), "역삼");
+    await userEvent.click(await screen.findByText("역삼동"));
+    expect(calls).toEqual(["flyTo", "dropPin", "suggestArea"]);
+  });
+
+  it("영역 지우기 → clearSelection 호출", async () => {
+    const calls: string[] = [];
+    const controller: MapController = {
+      flyTo: () => {},
+      dropPin: () => {},
+      suggestArea: () => {},
+      clearSelection: () => calls.push("clear"),
+    };
+    render(
+      <ConvertTool
+        renderMap={(onBbox, onReady) => {
+          onReady?.(controller);
+          return <FakeMap onBboxChange={onBbox} />;
+        }}
+        pollMs={5}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("fake-draw")); // bbox 세팅 → 지우기 버튼 노출
+    await userEvent.click(screen.getByRole("button", { name: /영역 지우기/ }));
+    expect(calls).toEqual(["clear"]);
   });
 });
