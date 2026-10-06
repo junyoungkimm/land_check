@@ -55,9 +55,19 @@ export function formatBbox(b: Bbox): string {
 
 // 중심점(lat,lon) 둘레로 ±span/2 정사각 각도 bbox. 검색 결과→기본 제안 영역용.
 // 경도 코사인 보정 생략(표시·변환 모두 각도 기준이라 일관). 기본 0.01°≈1km(계림동 데모 규모,
-// MAX_SPAN_DEG=0.2 가드 내). 부동소수 잡음을 피하려 반-스팬을 먼저 구해 양쪽에 대칭 적용.
-// (파라미터명은 모듈의 spanDeg() 함수와 혼동 없게 span으로 둔다.)
+// MAX_SPAN_DEG=0.2 가드 내). (파라미터명은 모듈의 spanDeg() 함수와 혼동 없게 span으로 둔다.)
+//
+// ★좌표를 7자리로 반올림한다(필수). lon-h 뺄셈이 IEEE-754 노이즈를 만들어(예:
+// 35.163-0.005=35.157999999999994, 15자리) terra-draw RectangleMode가 coordinatePrecision(기본 9)
+// 초과로 간주해 addFeatures에서 "excessive precision"으로 거부 → 제안 사각형이 안 그려졌었다.
+// 7자리(≈1cm)면 9 미만 여유 + S1 변환·표시(toFixed 5)에 충분. 반올림된 단일 값이 제안 사각형·
+// bbox 상태·S1·표시 모두에 동일하게 흘러 사용자 드로우(terra-draw가 9자리로 반올림) 경로와 일관.
+const SUGGEST_COORD_DECIMALS = 7;
+function roundCoord(x: number): number {
+  const f = 10 ** SUGGEST_COORD_DECIMALS;
+  return Math.round(x * f) / f;
+}
 export function suggestBboxAround(lat: number, lon: number, span = 0.01): Bbox {
   const h = span / 2;
-  return [lon - h, lat - h, lon + h, lat + h];
+  return [roundCoord(lon - h), roundCoord(lat - h), roundCoord(lon + h), roundCoord(lat + h)];
 }

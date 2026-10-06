@@ -94,4 +94,23 @@ describe("suggestBboxAround (중심→기본 사각형)", () => {
     expect(spanDeg(b)[0]).toBeCloseTo(0.2, 9);
     expect(spanDeg(b)[1]).toBeCloseTo(0.2, 9);
   });
+
+  it("좌표 소수 자릿수가 terra-draw coordinatePrecision(9) 이내 — 제안 사각형 거부 방지", () => {
+    // 회귀(런타임 버그): lon-h 뺄셈이 IEEE-754 노이즈를 만들어(예: 35.163-0.005=35.157999999999994, 15자리)
+    // terra-draw RectangleMode.validateFeature가 "excessive precision"으로 addFeatures를 거부 →
+    // 검색 시 제안 사각형이 안 그려지고 콘솔 에러. 좌표를 반올림해 9자리 이내로 유지해야 한다.
+    const decimalsOf = (x: number) => {
+      const s = x.toString();
+      return s.includes("e") ? 99 : s.includes(".") ? s.split(".")[1].length : 0;
+    };
+    // 데모 중심(3자리) + VWorld 실좌표(8자리)로 뺄셈 노이즈를 모두 유발.
+    for (const center of [
+      [35.163, 126.917],
+      [37.49535585, 127.0333757],
+    ] as const) {
+      for (const c of suggestBboxAround(center[0], center[1])) {
+        expect(decimalsOf(c)).toBeLessThanOrEqual(9);
+      }
+    }
+  });
 });
