@@ -12,8 +12,8 @@ import type { GeoJSONStoreFeatures } from "terra-draw";
 import { buildMapStyle } from "./mapStyle";
 
 export type MapController = {
-  flyTo: (lat: number, lon: number) => void;
   dropPin: (lat: number, lon: number) => void;
+  // 제안 사각형을 만들고 지도를 그 영역에 맞춰 프레이밍(카메라 이동 포함)한다.
   suggestArea: (lat: number, lon: number) => void;
   clearSelection: () => void;
 };
@@ -65,7 +65,6 @@ export function MapCanvas({ onBboxChange, onReady, center = [126.917, 35.163], z
       draw.setMode("rectangle");
 
       const controller: MapController = {
-        flyTo: (lat, lon) => map.flyTo({ center: [lon, lat], zoom: 14 }),
         dropPin: (lat, lon) => {
           marker?.remove();
           marker = new maplibregl.Marker().setLngLat([lon, lat]).addTo(map);
@@ -80,6 +79,15 @@ export function MapCanvas({ onBboxChange, onReady, center = [126.917, 35.163], z
             console.error("[map] suggestArea rejected:", validation);
             return;
           }
+          const [w, s, e, n] = bbox;
+          // 고정 zoom 대신 제안 사각형에 맞춰 프레이밍 — 장거리 이동도 항상 영역이 꽉 차게 보인다.
+          map.fitBounds(
+            [
+              [w, s],
+              [e, n],
+            ],
+            { padding: 64, maxZoom: 16, duration: 700 },
+          );
           onBboxChange(bbox);
         },
         clearSelection: () => {

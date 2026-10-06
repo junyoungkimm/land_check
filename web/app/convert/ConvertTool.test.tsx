@@ -35,7 +35,7 @@ describe("ConvertTool 상태 머신", () => {
     render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
 
     // ⓞ 빈 상태
-    expect(screen.getByText(/영역을 그리세요/)).toBeInTheDocument();
+    expect(screen.getByText(/기본 영역이 제안됩니다/)).toBeInTheDocument();
 
     // ① 영역 선택
     await userEvent.click(screen.getByTestId("fake-draw"));
@@ -51,15 +51,14 @@ describe("ConvertTool 상태 머신", () => {
     );
   });
 
-  it("검색 결과 선택 → flyTo·dropPin·suggestArea 호출", async () => {
+  it("검색 결과 선택 → dropPin·suggestArea 호출(순서)", async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
       jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
     );
     const calls: string[] = [];
     const controller: MapController = {
-      flyTo: () => calls.push("flyTo"),
       dropPin: () => calls.push("dropPin"),
-      suggestArea: () => calls.push("suggestArea"),
+      suggestArea: () => calls.push("suggestArea"), // 내부에서 fitBounds로 프레이밍
       clearSelection: () => calls.push("clear"),
     };
     render(
@@ -73,7 +72,7 @@ describe("ConvertTool 상태 머신", () => {
     );
     await userEvent.type(screen.getByRole("searchbox"), "역삼");
     await userEvent.click(await screen.findByText("역삼동"));
-    expect(calls).toEqual(["flyTo", "dropPin", "suggestArea"]);
+    expect(calls).toEqual(["dropPin", "suggestArea"]);
   });
 
   it("헤더에 홈(/) 복귀 링크가 있다", () => {
@@ -81,10 +80,16 @@ describe("ConvertTool 상태 머신", () => {
     expect(screen.getByRole("link", { name: "land_check" })).toHaveAttribute("href", "/");
   });
 
+  it("빈 상태 안내 힌트는 영역이 없을 때만 표시", async () => {
+    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    expect(screen.getByText(/두 지점을 클릭해 영역을 지정/)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("fake-draw")); // bbox 세팅 → 힌트 사라짐
+    expect(screen.queryByText(/두 지점을 클릭해 영역을 지정/)).toBeNull();
+  });
+
   it("영역 지우기 → clearSelection 호출", async () => {
     const calls: string[] = [];
     const controller: MapController = {
-      flyTo: () => {},
       dropPin: () => {},
       suggestArea: () => {},
       clearSelection: () => calls.push("clear"),

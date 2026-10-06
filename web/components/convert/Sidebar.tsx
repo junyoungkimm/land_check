@@ -68,7 +68,10 @@ export function Sidebar({ bbox, value, onChange, onConvert, onClear }: Props) {
             </button>
           </>
         ) : (
-          <p className="text-sm text-ink/70">지도에서 영역을 그리세요.</p>
+          <p className="text-sm leading-relaxed text-ink/70">
+            위 검색창에서 지역을 찾으면 기본 영역이 제안됩니다. 또는 지도에서 두 지점을 클릭해 직접
+            영역을 그릴 수 있어요.
+          </p>
         )}
       </section>
 

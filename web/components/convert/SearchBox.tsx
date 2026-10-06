@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import type { GeocodeResult } from "@/lib/geocode";
 import { cn } from "@/lib/utils";
 
@@ -81,20 +82,26 @@ export function SearchBox({ onSelect }: Props) {
 
   return (
     <div ref={containerRef} className="absolute left-3 top-3 z-10 w-72 max-w-[calc(100%-1.5rem)]">
-      <input
-        type="search"
-        role="searchbox"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
-        }}
-        placeholder="구·동 또는 주소 검색"
-        className={cn(
-          "w-full rounded-md border border-line bg-white px-3 py-2 text-sm shadow-sm text-ink",
-          FOCUS_RING,
-        )}
-      />
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink/40"
+          aria-hidden
+        />
+        <input
+          type="search"
+          role="searchbox"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
+          placeholder="지역·주소 검색 → 기본 영역 제안"
+          className={cn(
+            "w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-sm shadow-sm text-ink",
+            FOCUS_RING,
+          )}
+        />
+      </div>
       {open && (
         <ul className="mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-white text-sm shadow-lg">
           {status === "loading" && <li className="px-3 py-2 text-ink/60">검색 중…</li>}

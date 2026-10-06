@@ -32,9 +32,8 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
   const onSelect = (r: GeocodeResult) => {
     const c = controllerRef.current;
     if (!c) return;
-    c.flyTo(r.lat, r.lon);
     c.dropPin(r.lat, r.lon);
-    c.suggestArea(r.lat, r.lon); // 내부에서 onBboxChange(bbox) 호출 → 사이드바 영역 갱신
+    c.suggestArea(r.lat, r.lon); // 제안 사각형 + fitBounds 프레이밍 + onBboxChange(bbox)
   };
 
   const onClear = () => controllerRef.current?.clearSelection();
@@ -75,6 +74,15 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
             controllerRef.current = c;
           })}
           <SearchBox onSelect={onSelect} />
+          {/* 빈 상태 온보딩: 영역을 어떻게 지정하는지 안내(영역이 생기면 사라짐). pointer-events-none로
+              힌트 위에서도 지도를 클릭해 그릴 수 있게 한다. */}
+          {!bbox && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center px-4">
+              <p className="rounded-full bg-ink/85 px-4 py-2 text-center text-xs font-medium text-white shadow-lg">
+                지역을 검색하거나, 지도에서 두 지점을 클릭해 영역을 지정하세요.
+              </p>
+            </div>
+          )}
         </div>
         {idle ? (
           <Sidebar bbox={bbox} value={value} onChange={setValue} onConvert={onConvert} onClear={onClear} />

@@ -16,7 +16,7 @@ describe("변환 사이드바", () => {
     render(
       <Sidebar bbox={null} value={value()} onChange={() => {}} onConvert={() => {}} onClear={() => {}} />,
     );
-    expect(screen.getByText(/영역을 그리세요/)).toBeInTheDocument();
+    expect(screen.getByText(/기본 영역이 제안됩니다/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /변환하기/ })).toBeDisabled();
   });
 
