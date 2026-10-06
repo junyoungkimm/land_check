@@ -5,7 +5,7 @@ test("랜딩 → 변환 툴 진입", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /3D·CAD/ })).toBeVisible();
   await page.getByRole("link", { name: /지금 시작하기/ }).click();
   await expect(page).toHaveURL(/\/convert/);
-  await expect(page.getByText(/영역을 그리세요/)).toBeVisible();
+  await expect(page.getByText(/기본 영역이 제안됩니다/)).toBeVisible();
 });
 
 test("모킹 S1로 변환→완료 다운로드 흐름", async ({ page }) => {
@@ -57,7 +57,7 @@ test("지도에 사각형을 그리면 영역 등록 + maplibre 워커 에러 �
   });
 
   await page.goto("/convert");
-  await page.getByText(/영역을 그리세요/).waitFor();
+  await page.getByText(/기본 영역이 제안됩니다/).waitFor();
   const canvas = page.locator("canvas").first();
   await canvas.waitFor();
   await page.waitForTimeout(4000); // 지도 load → draw.start() 완료 대기
