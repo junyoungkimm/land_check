@@ -201,6 +201,11 @@ def render_dxf(dxf_name, out_name, title):
 
 
 def main():
+    import argparse
+    global D
+    ap = argparse.ArgumentParser(description="딜리버러블 미리보기 PNG 렌더 (다지역)")
+    ap.add_argument("--dir", default=D, help=f"딜리버러블 디렉토리 (기본 {D})")
+    D = ap.parse_args().dir
     if not os.path.exists(f"{D}/terrain.obj"):
         print(f"{D}/terrain.obj 없음 — 먼저 poc/deliverable.py 실행")
         return 2

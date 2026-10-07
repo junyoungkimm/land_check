@@ -28,9 +28,9 @@ from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운 (약 1km)
 OUT = "poc/out_gyerim_v4"
 
-LAYERS_TXT = """계림동 딜리버러블 v4 — 레이어/클래스 안내
+LAYERS_TXT = """{site} — land_check 딜리버러블 레이어/클래스 안내
 ============================================================
-대상지: 광주 계림동 금호타운 일대 (약 1km)
+대상지: {site}
 좌표: EPSG belt 미터 (실좌표). flat_slabs 모드 — 대지 평평(z=0)·건물만 높이.
 색상은 자리표시 — 실무자가 클래스별 map 적용.
 
@@ -60,32 +60,42 @@ LAYERS_TXT = """계림동 딜리버러블 v4 — 레이어/클래스 안내
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="land_check 실무자 딜리버러블 생성 (다지역)")
+    ap.add_argument("--bbox", help="lon_min,lat_min,lon_max,lat_max (기본=계림동)")
+    ap.add_argument("--out", default=OUT, help=f"출력 디렉토리 (기본 {OUT})")
+    ap.add_argument("--name", default="광주 계림동 금호타운 일대 (약 1km)",
+                    help="대상지 이름(LAYERS.txt 표기)")
+    args = ap.parse_args()
+    bbox = tuple(float(x) for x in args.bbox.split(",")) if args.bbox else BBOX
+    out, name = args.out, args.name
+
     key = os.environ.get("VWORLD_KEY")
     if not key:
         print("VWORLD_KEY 환경변수 필요 — VWorld fetch에 사용")
         return 2
 
-    print(f"계림동 소스 fetch 중… bbox={BBOX}")
-    bld = fetch_vworld_buildings(BBOX, key)
-    cad = fetch_vworld_cadastre(BBOX, key)
-    lc = fetch_vworld_landcover(BBOX, key)
+    print(f"[{name}] 소스 fetch 중… bbox={bbox}")
+    bld = fetch_vworld_buildings(bbox, key)
+    cad = fetch_vworld_cadastre(bbox, key)
+    lc = fetch_vworld_landcover(bbox, key)
     der = derive_landcover_from_cadastre(cad)
-    sw = fetch_vworld_sidewalk(BBOX, key)
-    print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복 {len(lc)}+{len(der)} · 인도 {len(sw)}")
+    sw = fetch_vworld_sidewalk(bbox, key)
+    print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복묶음 {len(lc)}+{len(der)} · 인도묶음 {len(sw)}")
 
-    os.makedirs(OUT, exist_ok=True)
-    dem = fetch_terrarium(BBOX, f"{OUT}/dem.tif")
+    os.makedirs(out, exist_ok=True)
+    dem = fetch_terrarium(bbox, f"{out}/dem.tif")
 
     fmts = ("obj", "fbx", "skp", "3ds", "siteplan_dxf", "colorplan_dxf")
-    opt = Options(out_dir=OUT, grid=200, formats=fmts, flat_slabs=True)
+    opt = Options(out_dir=out, grid=200, formats=fmts, flat_slabs=True)
     print(f"convert(flat_slabs=True) formats={fmts} …")
-    r = convert(dem, BBOX, opt, buildings=bld, cadastre=cad, landcover=lc + der + sw)
+    r = convert(dem, bbox, opt, buildings=bld, cadastre=cad, landcover=lc + der + sw)
 
-    with open(f"{OUT}/LAYERS.txt", "w") as f:
-        f.write(LAYERS_TXT)
+    with open(f"{out}/LAYERS.txt", "w") as f:
+        f.write(LAYERS_TXT.format(site=name))
 
     print("=" * 62)
-    print(f"딜리버러블 생성 완료 → {OUT}/")
+    print(f"딜리버러블 생성 완료 → {out}/")
     print(f"  슬래브 {r.n_pavement_polys} · 건물 {r.n_buildings} · 지적 {r.n_parcels} · "
           f"바닥정점 {r.n_points}")
     for fmt in fmts:
@@ -94,7 +104,7 @@ def main():
             print(f"  [{fmt:14s}] {p}  ({os.path.getsize(p)/1e6:.2f} MB)")
         else:
             print(f"  [{fmt:14s}] 생성 안 됨 ⚠️")
-    print(f"  [LAYERS.txt    ] {OUT}/LAYERS.txt")
+    print(f"  [LAYERS.txt    ] {out}/LAYERS.txt")
     if r.warnings:
         print(f"  경고 {len(r.warnings)}건 (상위 3):")
         for w in r.warnings[:3]:
