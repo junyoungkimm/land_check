@@ -1,6 +1,6 @@
 // S1 service/models.py 의 상수 미러. 둘은 반드시 동일해야 한다(불일치 시 변환 거부).
 // 포맷 목록은 FORMAT_KEYS 하나가 단일 출처 — ALLOWED_FORMATS/FormatKey 모두 여기서 파생.
-// (models.py 변경 시 동기화 필요. 출시 전 CI drift 체크 예정 — docs/TODO.md 백로그.)
+// (models.py 변경 시 동기화 필요. 드리프트 가드: tests/service/test_constants_drift.py = pytest fail.)
 export const FORMAT_KEYS = [
   "obj",
   "stl",

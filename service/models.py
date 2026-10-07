@@ -5,7 +5,8 @@ from pydantic import BaseModel, field_validator, model_validator
 
 # 엔진 Options.formats 허용값(terrain_engine) — 미지원 포맷은 거부.
 # ⚠️ 동기화: 프론트 web/lib/constants.ts(FORMAT_KEYS/MAX_SPAN_DEG/MAX_GRID)와 반드시 일치.
-#    이 목록/상한 변경 시 constants.ts도 같이 고칠 것(출시 전 CI drift 체크 예정).
+#    이 목록/상한 변경 시 constants.ts도 같이 고칠 것.
+#    가드: tests/service/test_constants_drift.py (불일치 시 pytest fail).
 ALLOWED_FORMATS = {
     "obj", "stl", "mesh_dxf", "contour_dxf", "siteplan_dxf",
     "colorplan_dxf", "skp", "fbx", "3ds",
