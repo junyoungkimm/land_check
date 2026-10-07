@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from .jobs import JobManager
-from .models import JobRequest
+from .models import JobRequest, JobStatus, is_empty_result
 
 
 def create_app(base_dir=None, key=None, max_workers=None, executor=None):
@@ -29,11 +29,18 @@ def create_app(base_dir=None, key=None, max_workers=None, executor=None):
         return {"job_id": jid, "status": mgr.status(jid)["status"]}
 
     @app.get("/jobs/{job_id}")
-    def job_status(job_id: str):
+    def job_status(job_id: str) -> JobStatus:
         st = mgr.status(job_id)
         if st is None:
             raise HTTPException(status_code=404, detail="job not found")
-        return st
+        counts = st.get("counts")
+        out = JobStatus(job_id=st["job_id"], status=st["status"], error=st["error"])
+        if st["status"] == "done" and counts is not None:   # 빈 영역 가드 근거
+            out.empty = is_empty_result(counts)
+            out.n_buildings = counts.get("n_buildings")
+            out.n_pavement_polys = counts.get("n_pavement_polys")
+            out.n_parcels = counts.get("n_parcels")
+        return out
 
     @app.get("/jobs/{job_id}/result")
     def job_result(job_id: str):

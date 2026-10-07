@@ -21,6 +21,19 @@ def mgr(tmp_path, monkeypatch):
     m.shutdown()
 
 
+@pytest.fixture
+def empty_mgr(tmp_path, monkeypatch):
+    """새만금처럼 모든 레이어 빈 영역."""
+    def fake(bbox, key, dem_path):
+        write_synthetic_dem(dem_path)
+        return {"buildings": [], "cadastre": [], "landcover": [], "roads": []}
+    monkeypatch.setattr(sources, "_fetch_layers", fake)
+    m = jobs.JobManager(base_dir=str(tmp_path), key="KEY",
+                        executor=ThreadPoolExecutor(max_workers=2))
+    yield m
+    m.shutdown()
+
+
 def _wait(mgr, jid, timeout=60):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -51,3 +64,24 @@ def test_result_cache_hit_returns_done_immediately(mgr):
     _wait(mgr, jid1)
     jid2 = mgr.submit(*req)                       # 동일 요청 → 결과 캐시
     assert mgr.status(jid2)["status"] == "done"   # 즉시 done(실행 안 함)
+
+
+def test_status_includes_counts_when_done(mgr):
+    jid = mgr.submit(list(BBOX), {"formats": ["obj"], "grid": 60})
+    st = _wait(mgr, jid)
+    assert st["counts"]["n_buildings"] > 0        # SYN_BUILDINGS 있음
+
+
+def test_empty_region_counts_all_zero(empty_mgr):
+    jid = empty_mgr.submit(list(BBOX), {"formats": ["obj"], "grid": 60})
+    st = _wait(empty_mgr, jid)
+    c = st["counts"]
+    assert c["n_buildings"] == 0 and c["n_pavement_polys"] == 0 and c["n_parcels"] == 0
+
+
+def test_cache_hit_preserves_counts(mgr):
+    """캐시 히트도 counts 유지(사이드카) — 재선택 시 가드가 사라지면 안 됨."""
+    req = (list(BBOX), {"formats": ["obj"], "grid": 60})
+    _wait(mgr, mgr.submit(*req))
+    jid2 = mgr.submit(*req)                        # 캐시 히트(즉시 done)
+    assert mgr.status(jid2)["counts"]["n_buildings"] > 0

@@ -4,6 +4,7 @@
 executor 주입: 기본=ProcessPoolExecutor(프로덕션 참 병렬). 테스트는 ThreadPoolExecutor 주입
 (spawn ProcessPool엔 monkeypatch가 안 넘어가므로). 스케일 시 이 모듈 백엔드만 교체.
 """
+import json
 import os
 import shutil
 import uuid
@@ -28,20 +29,32 @@ class JobManager:
     def _result_cache_path(self, rkey):
         return os.path.join(self.results_dir, f"{rkey}.zip")
 
+    def _counts_cache_path(self, rkey):
+        return os.path.join(self.results_dir, f"{rkey}.json")   # zip 사이드카
+
     def submit(self, bbox, options):
         job_id = uuid.uuid4().hex
         rkey = cache.result_key(bbox, options)
         cached = self._result_cache_path(rkey)
         if os.path.exists(cached):                 # 결과 캐시 히트 → 즉시 done
-            self.jobs[job_id] = {"status": "done", "future": None,
-                                 "error": None, "result": cached, "rkey": rkey}
+            self.jobs[job_id] = {"status": "done", "future": None, "error": None,
+                                 "result": cached, "rkey": rkey,
+                                 "counts": self._read_counts(rkey)}
             return job_id
         work_dir = os.path.join(self.jobs_dir, job_id)
         fut = self.pool.submit(pipeline.run_job, bbox, options, self.key,
                                work_dir, self.cache_dir)
-        self.jobs[job_id] = {"status": "running", "future": fut,
-                             "error": None, "result": None, "rkey": rkey}
+        self.jobs[job_id] = {"status": "running", "future": fut, "error": None,
+                             "result": None, "rkey": rkey, "counts": None}
         return job_id
+
+    def _read_counts(self, rkey):
+        p = self._counts_cache_path(rkey)
+        try:
+            with open(p) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None                            # 구 캐시(사이드카 없음) → 가드 생략
 
     def _refresh(self, job_id):
         j = self.jobs[job_id]
@@ -49,12 +62,17 @@ class JobManager:
         if fut is None or not fut.done():
             return
         try:
-            zip_path = fut.result()
+            zip_path, counts = fut.result()
             cached = self._result_cache_path(j["rkey"])
             tmp = cached + ".tmp"                   # 원자적 커밋: cached 존재 ⇒ 완전
             shutil.copyfile(zip_path, tmp)
             os.replace(tmp, cached)
-            j.update(status="done", result=cached, future=None)
+            cpath = self._counts_cache_path(j["rkey"])   # counts 사이드카도 원자적으로
+            ctmp = cpath + ".tmp"
+            with open(ctmp, "w") as f:
+                json.dump(counts, f)
+            os.replace(ctmp, cpath)
+            j.update(status="done", result=cached, counts=counts, future=None)
         except Exception as e:                     # fail-fast: 예외 → failed
             j.update(status="failed", error=f"{type(e).__name__}: {e}", future=None)
 
@@ -63,7 +81,8 @@ class JobManager:
             return None
         self._refresh(job_id)
         j = self.jobs[job_id]
-        return {"job_id": job_id, "status": j["status"], "error": j["error"]}
+        return {"job_id": job_id, "status": j["status"], "error": j["error"],
+                "counts": j.get("counts")}
 
     def result_path(self, job_id):
         self._refresh(job_id)

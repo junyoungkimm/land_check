@@ -31,6 +31,15 @@ export function ProgressPanel({ state, onDownload, onReset }: Props) {
       {state.phase === "done" && (
         <div className="space-y-3">
           <h2 className="text-sm font-semibold">변환 완료</h2>
+          {state.empty && (
+            <p
+              role="alert"
+              className="rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-sm text-ink/80"
+            >
+              선택한 영역에 건물·도로·지적 데이터가 없습니다. 거의 빈 파일이에요 —
+              도심 지역을 선택해 보세요.
+            </p>
+          )}
           <button
             type="button"
             onClick={onDownload}

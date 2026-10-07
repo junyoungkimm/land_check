@@ -17,9 +17,17 @@ def _inject_synthetic(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, "_fetch_layers", fake)
 
 
+def _inject_empty(monkeypatch):
+    """새만금처럼 모든 VWorld 레이어가 빈 영역(지형만)."""
+    def fake(bbox, key, dem_path):
+        write_synthetic_dem(dem_path)
+        return {"buildings": [], "cadastre": [], "landcover": [], "roads": []}
+    monkeypatch.setattr(sources, "_fetch_layers", fake)
+
+
 def test_run_job_produces_zip_with_requested_formats(tmp_path, monkeypatch):
     _inject_synthetic(monkeypatch, tmp_path)
-    out = pipeline.run_job(
+    out, _ = pipeline.run_job(
         bbox=list(BBOX), options={"formats": ["obj", "mesh_dxf"], "grid": 60},
         key="KEY", work_dir=str(tmp_path / "job"), cache_dir=str(tmp_path / "cache"))
     assert os.path.exists(out) and out.endswith(".zip")
@@ -38,11 +46,33 @@ def test_run_job_deterministic(tmp_path, monkeypatch):
         name = [n for n in z.namelist() if n.endswith("terrain.obj")][0]
         return hashlib.sha256(z.read(name)).hexdigest()
 
-    a = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-                         str(tmp_path / "a"), str(tmp_path / "ca"))
-    b = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-                         str(tmp_path / "b"), str(tmp_path / "cb"))
+    a, _ = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
+                            str(tmp_path / "a"), str(tmp_path / "ca"))
+    b, _ = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
+                            str(tmp_path / "b"), str(tmp_path / "cb"))
     assert obj_hash(a) == obj_hash(b)
+
+
+def test_run_job_returns_counts_with_content(tmp_path, monkeypatch):
+    """run_job -> (zip, counts). 합성 건물/피복 있으면 counts 비어있지 않음."""
+    _inject_synthetic(monkeypatch, tmp_path)
+    zip_path, counts = pipeline.run_job(
+        list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
+        str(tmp_path / "j"), str(tmp_path / "c"))
+    assert zip_path.endswith(".zip") and os.path.exists(zip_path)
+    assert set(counts) >= {"n_buildings", "n_pavement_polys", "n_parcels"}
+    assert counts["n_buildings"] > 0           # SYN_BUILDINGS 있음
+
+
+def test_run_job_returns_zero_counts_on_empty_region(tmp_path, monkeypatch):
+    """빈 영역 → counts 전부 0 (빈 가드 근거)."""
+    _inject_empty(monkeypatch)
+    _, counts = pipeline.run_job(
+        list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
+        str(tmp_path / "j"), str(tmp_path / "c"))
+    assert counts["n_buildings"] == 0
+    assert counts["n_pavement_polys"] == 0
+    assert counts["n_parcels"] == 0
 
 
 def test_run_job_fail_fast_outside_dem(tmp_path, monkeypatch):

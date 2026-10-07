@@ -22,6 +22,19 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
+@pytest.fixture
+def empty_client(tmp_path, monkeypatch):
+    """새만금처럼 모든 레이어 빈 영역."""
+    def fake(bbox, key, dem_path):
+        write_synthetic_dem(dem_path)
+        return {"buildings": [], "cadastre": [], "landcover": [], "roads": []}
+    monkeypatch.setattr(sources, "_fetch_layers", fake)
+    app = create_app(base_dir=str(tmp_path), key="KEY",
+                     executor=ThreadPoolExecutor(max_workers=2))
+    with TestClient(app) as c:
+        yield c
+
+
 def _run(client, bbox, formats=("obj",)):
     r = client.post("/jobs", json={"bbox": bbox,
                                    "options": {"formats": list(formats), "grid": 60}})
@@ -41,6 +54,20 @@ def test_post_and_download(client):
     r = client.get(f"/jobs/{jid}/result")
     assert r.status_code == 200
     assert r.content[:2] == b"PK"            # zip 매직
+
+
+def test_normal_region_not_flagged_empty(client):
+    _, s = _run(client, list(BBOX))
+    assert s["empty"] is False
+    assert s["n_buildings"] > 0
+
+
+def test_empty_region_flagged_empty(empty_client):
+    """빈 영역 → status.empty=True (웹이 '데이터 없음' 안내 근거)."""
+    _, s = _run(empty_client, list(BBOX))
+    assert s["status"] == "done"
+    assert s["empty"] is True
+    assert s["n_buildings"] == 0
 
 
 def test_bad_format_400(client):

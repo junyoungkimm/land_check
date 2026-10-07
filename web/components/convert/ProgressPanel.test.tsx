@@ -20,6 +20,19 @@ describe("진행 패널", () => {
     expect(onDownload).toHaveBeenCalledOnce();
   });
 
+  it("done + empty: 빈 영역 안내 표시", () => {
+    const st: JobState = { phase: "done", jobId: "j1", status: "done", empty: true };
+    render(<ProgressPanel state={st} onDownload={() => {}} onReset={() => {}} />);
+    expect(screen.getByText(/데이터가 없습니다/)).toBeInTheDocument();
+  });
+
+  it("done + 데이터 있음: 빈 영역 안내 없음", () => {
+    const st: JobState = { phase: "done", jobId: "j1", status: "done", empty: false };
+    render(<ProgressPanel state={st} onDownload={() => {}} onReset={() => {}} />);
+    expect(screen.queryByText(/데이터가 없습니다/)).toBeNull();
+    expect(screen.getByRole("button", { name: /다운로드/ })).toBeInTheDocument();
+  });
+
   it("error: 에러 메시지 + 재시도 버튼", async () => {
     const onReset = vi.fn();
     const st: JobState = { phase: "error", error: "소스 fetch 실패" };

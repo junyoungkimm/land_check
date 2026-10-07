@@ -1,6 +1,6 @@
 import pytest
 
-from service.models import JobRequest, ALLOWED_FORMATS
+from service.models import JobRequest, ALLOWED_FORMATS, is_empty_result
 
 
 def test_valid_request():
@@ -50,3 +50,22 @@ def test_unknown_format_rejected():
 def test_empty_formats_rejected():
     with pytest.raises(ValueError):
         JobRequest(bbox=[126.9, 35.1, 126.91, 35.11], options={"formats": []})
+
+
+# ── 빈 결과 판정(새만금처럼 건물·도로·지적 전무한 영역) ──────────────────────
+
+def test_is_empty_result_true_when_all_zero():
+    """건물·포장·지적 전부 0 = 사용자가 빈 땅/바다 선택 → empty."""
+    assert is_empty_result({"n_buildings": 0, "n_pavement_polys": 0, "n_parcels": 0}) is True
+
+
+def test_is_empty_result_false_when_any_content():
+    assert is_empty_result({"n_buildings": 1, "n_pavement_polys": 0, "n_parcels": 0}) is False
+    assert is_empty_result({"n_buildings": 0, "n_pavement_polys": 5, "n_parcels": 0}) is False
+    assert is_empty_result({"n_buildings": 0, "n_pavement_polys": 0, "n_parcels": 142}) is False
+
+
+def test_is_empty_result_missing_keys_treated_as_zero():
+    """부분 dict도 안전 — 없는 키는 0으로."""
+    assert is_empty_result({}) is True
+    assert is_empty_result({"n_buildings": 3}) is False

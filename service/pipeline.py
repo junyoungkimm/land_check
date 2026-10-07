@@ -10,7 +10,11 @@ from terrain_engine import Options, convert
 
 
 def run_job(bbox, options, key, work_dir, cache_dir):
-    """fetch→convert→zip. -> zip 경로. 실패 시 예외 그대로 raise(fail-fast)."""
+    """fetch→convert→zip. -> (zip 경로, counts). 실패 시 예외 그대로 raise(fail-fast).
+
+    counts = {n_buildings, n_pavement_polys, n_parcels} — 빈 영역 가드 근거(ProcessPool
+    경계를 넘어야 하니 Report 대신 picklable dict로 반환). 캐시 재사용 위해 jobs가 영속화.
+    """
     os.makedirs(work_dir, exist_ok=True)
     layers = sources.fetch_all(bbox, key, cache_dir)
     opt = Options(
@@ -30,4 +34,7 @@ def run_job(bbox, options, key, work_dir, cache_dir):
         for path in report.files.values():
             if path and os.path.exists(path):
                 z.write(path, arcname=os.path.basename(path))
-    return zip_path
+    counts = {"n_buildings": report.n_buildings,
+              "n_pavement_polys": report.n_pavement_polys,
+              "n_parcels": report.n_parcels}
+    return zip_path, counts

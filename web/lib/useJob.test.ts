@@ -50,6 +50,22 @@ describe("useJob 폴링 훅", () => {
     expect(result.current.state.phase).toBe("done");
   });
 
+  it("done 응답의 empty 플래그를 상태에 반영(빈 영역 가드 근거)", async () => {
+    (fetch as any)
+      .mockResolvedValueOnce(jsonRes({ job_id: "je", status: "queued" }, 202)) // POST
+      .mockResolvedValueOnce(jsonRes({ job_id: "je", status: "done", empty: true })); // poll
+
+    const { result } = renderHook(() => useJob(1000));
+    await act(async () => {
+      await result.current.start([1, 2, 3, 4], { formats: ["obj"] });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000); // poll → done(empty)
+    });
+    expect(result.current.state.phase).toBe("done");
+    expect(result.current.state.empty).toBe(true);
+  });
+
   it("failed 상태를 에러로 표면화", async () => {
     (fetch as any)
       .mockResolvedValueOnce(jsonRes({ job_id: "j2", status: "queued" }, 202))

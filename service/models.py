@@ -48,7 +48,22 @@ class JobRequest(BaseModel):
         return self
 
 
+# 빈 결과 판정 — 건물·포장(도로/주차)·지적이 모두 0이면 사용자가 빈 땅/바다를 선택한 것.
+# (지형만 있는 경우도 우리 핵심 콘텐츠=VWorld 레이어가 없으니 '데이터 없음'으로 안내.)
+# 단일 진실 소스: pipeline·app 양쪽이 이 함수로만 판정.
+_CONTENT_KEYS = ("n_buildings", "n_pavement_polys", "n_parcels")
+
+
+def is_empty_result(counts) -> bool:
+    return all(int(counts.get(k, 0)) == 0 for k in _CONTENT_KEYS)
+
+
 class JobStatus(BaseModel):
     job_id: str
     status: str                # queued | running | done | failed
     error: Optional[str] = None
+    # 완료(done) 시에만 채워짐 — 웹이 빈 영역 안내를 띄울 근거.
+    empty: Optional[bool] = None
+    n_buildings: Optional[int] = None
+    n_pavement_polys: Optional[int] = None
+    n_parcels: Optional[int] = None
