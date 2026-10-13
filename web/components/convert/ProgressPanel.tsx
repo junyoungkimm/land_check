@@ -40,6 +40,15 @@ export function ProgressPanel({ state, onDownload, onReset }: Props) {
               도심 지역을 선택해 보세요.
             </p>
           )}
+          {state.sparse && !state.empty && (
+            <p
+              role="status"
+              className="rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink/70"
+            >
+              이 영역엔 건물이 적어 모델이 다소 휑할 수 있어요. 더 넓게 선택하면
+              완전한 블록을 받을 수 있습니다. (결과는 그대로 받을 수 있어요)
+            </p>
+          )}
           <button
             type="button"
             onClick={onDownload}

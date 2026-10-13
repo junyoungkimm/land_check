@@ -66,6 +66,22 @@ describe("useJob 폴링 훅", () => {
     expect(result.current.state.empty).toBe(true);
   });
 
+  it("done 응답의 sparse 플래그를 상태에 반영(과소 선택 안내 근거)", async () => {
+    (fetch as any)
+      .mockResolvedValueOnce(jsonRes({ job_id: "js", status: "queued" }, 202)) // POST
+      .mockResolvedValueOnce(jsonRes({ job_id: "js", status: "done", empty: false, sparse: true })); // poll
+
+    const { result } = renderHook(() => useJob(1000));
+    await act(async () => {
+      await result.current.start([1, 2, 3, 4], { formats: ["obj"] });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000); // poll → done(sparse)
+    });
+    expect(result.current.state.phase).toBe("done");
+    expect(result.current.state.sparse).toBe(true);
+  });
+
   it("failed 상태를 에러로 표면화", async () => {
     (fetch as any)
       .mockResolvedValueOnce(jsonRes({ job_id: "j2", status: "queued" }, 202))

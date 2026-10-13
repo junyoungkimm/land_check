@@ -33,6 +33,20 @@ describe("진행 패널", () => {
     expect(screen.getByRole("button", { name: /다운로드/ })).toBeInTheDocument();
   });
 
+  it("done + sparse(비어있지 않음): 과소 안내 표시 + 다운로드 유지(비차단)", () => {
+    const st: JobState = { phase: "done", jobId: "j1", status: "done", empty: false, sparse: true };
+    render(<ProgressPanel state={st} onDownload={() => {}} onReset={() => {}} />);
+    expect(screen.getByText(/더 넓게/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /다운로드/ })).toBeInTheDocument();
+  });
+
+  it("done + empty: 과소 안내 없음(empty 안내만, 이중 방지)", () => {
+    const st: JobState = { phase: "done", jobId: "j1", status: "done", empty: true, sparse: false };
+    render(<ProgressPanel state={st} onDownload={() => {}} onReset={() => {}} />);
+    expect(screen.queryByText(/더 넓게/)).toBeNull();
+    expect(screen.getByText(/데이터가 없습니다/)).toBeInTheDocument();
+  });
+
   it("error: 에러 메시지 + 재시도 버튼", async () => {
     const onReset = vi.fn();
     const st: JobState = { phase: "error", error: "소스 fetch 실패" };
