@@ -16,6 +16,7 @@ class Options:
     flatten: bool = False           # True=대지 z 평탄화(xy 정확·건물 높이 유지·등고선 억제) — 실무자 height off
     smooth_deg: float = 0.0         # >0=선형 스무딩 각도임계(이하 완만 꺾임만 라운딩·코너 보존). 0=off
     flat_slabs: bool = False        # True=클린 폴리곤 평평 압출 슬래브 3D(드레이프 대신, 평평 전용)
+    auto_terrain: bool = False      # True=영역 기복으로 flat(도심)/draped(산) 자동 선택(relief 모듈)
 
 
 @dataclass
@@ -36,6 +37,9 @@ class Report:
     landcover_coverage: float = 0.0  # ground 제외 분류된 삼각형 비율(%)
     n_pavement_polys: int = 0        # 드레이프 성공 포장면(도로·주차장) 폴리곤 수
     n_marking_polys: int = 0         # 생성된 차선 마킹 리본 수(v2b)
+    terrain_mode: str = "draped"     # 적용된 지형 모드 "flat"|"draped" (auto_terrain 또는 명시)
+    terrain_tilt_pct: float = 0.0    # auto_terrain 판단 지표: 평면 기울기(%)
+    terrain_relief_m: float = 0.0    # auto_terrain 판단 지표: 기복(m)
 
     @property
     def passed(self) -> bool:

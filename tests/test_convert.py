@@ -238,3 +238,45 @@ def test_convert_flat_slabs_geometry(synthetic_dem, tmp_path):
     assert "ROAD" in names
     assert any(n.startswith("BUILDING") for n in names)
     assert r.n_points <= 8          # 평평 바닥 quad(4정점), 200x200 삼각메쉬 아님
+
+
+# --- 자동 지형 선택 (auto_terrain → relief 모듈로 도심=flat / 산=draped 자동) ---
+
+def _write_flat_dem(path, z=50.0):
+    """고도 일정(평지) 합성 GeoTIFF — auto_terrain flat 판정용."""
+    import rasterio
+    from rasterio.transform import from_bounds
+    from tests.conftest import DEM_EAST, DEM_NORTH, DEM_SOUTH, DEM_WEST
+    W = H = 200
+    arr = np.full((H, W), float(z))
+    tr = from_bounds(DEM_WEST, DEM_SOUTH, DEM_EAST, DEM_NORTH, W, H)
+    with rasterio.open(path, "w", driver="GTiff", height=H, width=W, count=1,
+                       dtype="float64", crs="EPSG:4326", transform=tr,
+                       nodata=-9999.0) as ds:
+        ds.write(arr, 1)
+    return str(path)
+
+
+def test_convert_auto_terrain_flat_region(tmp_path):
+    """평지 DEM + auto_terrain → terrain_mode='flat' (z 평탄 → 등고선 0)."""
+    dem = _write_flat_dem(tmp_path / "flat.tif")
+    opt = Options(out_dir=str(tmp_path), grid=40, auto_terrain=True)
+    r = convert(dem, BBOX, opt)
+    assert r.terrain_mode == "flat"
+    assert r.n_contours == 0
+
+
+def test_convert_auto_terrain_hilly_region(synthetic_dem, tmp_path):
+    """언덕 DEM(50~250m) + auto_terrain → terrain_mode='draped' (실제 지형·등고선 생성)."""
+    opt = Options(out_dir=str(tmp_path), grid=40, auto_terrain=True)
+    r = convert(synthetic_dem, BBOX, opt)
+    assert r.terrain_mode == "draped"
+    assert r.n_contours > 0
+    assert r.terrain_relief_m > 1.0       # 기복 지표 기록됨
+
+
+def test_convert_terrain_mode_recorded_without_auto(synthetic_dem, tmp_path):
+    """auto_terrain off여도 terrain_mode에 명시 모드 기록(기본=draped)."""
+    opt = Options(out_dir=str(tmp_path), grid=40)
+    r = convert(synthetic_dem, BBOX, opt)
+    assert r.terrain_mode == "draped"

@@ -17,6 +17,7 @@ from . import marking as marking_mod
 from . import mesh as mesh_mod
 from . import pavement as pavement_mod
 from . import project as project_mod
+from . import relief as relief_mod
 from . import slab as slab_mod
 from . import source as source_mod
 from . import validate as validate_mod
@@ -42,23 +43,33 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     report.warnings.extend(warns)
     grid = Z.shape[0]
 
-    # 1b. 평탄화(옵션) — 대지 z를 최저고도 상수로. Z가 메쉬·elev_fn·등고선의 단일 소스라
-    # 여기 한 곳만 눌러도 전부 반응: 지형/드레이프/지적 평평, 건물은 base 위로 높이 유지,
-    # 등고선은 zmin==zmax라 자동 0개. xy는 불변(실무자 'xy 정확·height off'). (스펙 확장)
-    if options.flat_slabs:
-        Z = np.zeros_like(Z)           # 슬래브(절대 0 기준·SLAB_BASE)와 정합 — 바닥·건물도 0
-    elif options.flatten:
-        Z = np.full_like(Z, float(Z.min()))
-
-    # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유)
+    # 2. belt + 미터 변환 (origin 확보 → 건물/지적 공유; Xl/Yl은 자동 지형판단에도 사용)
     lon_center = (bbox[0] + bbox[2]) / 2.0
     epsg, _cm, warns = project_mod.pick_belt(lon_center)
     report.warnings.extend(warns)
     report.epsg = epsg
     Xl, Yl, origin = project_mod.project_to_local(LO.ravel(), LA.ravel(), epsg)
 
-    # 3. 지형 메쉬 — flat_slabs=True면 삼각망 대신 평평 바닥 quad(클래스 슬래브가 피복을 담당)
-    if options.flat_slabs:
+    # 2b. 지형 모드 — auto_terrain면 원본 Z의 기복으로 flat(도심)/draped(산) 자동 선택(relief 모듈).
+    # 평탄화 前(원본 Z)에 판단해야 정확. 명시 flat_slabs도 그대로 존중(auto off 시).
+    use_flat = options.flat_slabs
+    if options.auto_terrain:
+        _mode, _rm = relief_mod.classify_relief(Z, Xl, Yl)
+        use_flat = (_mode == "flat")
+        report.terrain_tilt_pct = _rm["tilt_pct"]
+        report.terrain_relief_m = _rm["relief_m"]
+    report.terrain_mode = "flat" if use_flat else "draped"
+
+    # 2c. 평탄화(옵션) — use_flat면 대지 z=0(슬래브 절대0 기준 정합), flatten이면 최저고도 상수.
+    # Z가 메쉬·elev_fn·등고선의 단일 소스라 여기 한 곳만 눌러도 전부 반응(등고선 zmin==zmax 자동0 등).
+    # xy는 불변(실무자 'xy 정확·height off'). (스펙 확장)
+    if use_flat:
+        Z = np.zeros_like(Z)           # 슬래브(절대 0 기준·SLAB_BASE)와 정합 — 바닥·건물도 0
+    elif options.flatten:
+        Z = np.full_like(Z, float(Z.min()))
+
+    # 3. 지형 메쉬 — use_flat면 삼각망 대신 평평 바닥 quad(클래스 슬래브가 피복을 담당)
+    if use_flat:
         zc = float(Z.min())
         x0, y0, x1, y1 = float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max())
         mesh = trimesh.Trimesh(
@@ -82,7 +93,7 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         items = [it for it in landcover if isinstance(it, dict)]
         clipbox = (float(Xl.min()), float(Yl.min()),   # DEM(bbox) 미터 범위 — 지형 밖 배제(리뷰 #8)
                    float(Xl.max()), float(Yl.max()))
-        if options.flat_slabs:
+        if use_flat:
             # 클린 폴리곤 평평 압출 슬래브 — 드레이프/삼각분류 대신 slab.build_slabs 한 경로로.
             class_rings = {}
             for it in items:
