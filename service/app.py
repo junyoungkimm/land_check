@@ -35,11 +35,14 @@ def create_app(base_dir=None, key=None, max_workers=None, executor=None):
             raise HTTPException(status_code=404, detail="job not found")
         counts = st.get("counts")
         out = JobStatus(job_id=st["job_id"], status=st["status"], error=st["error"])
-        if st["status"] == "done" and counts is not None:   # 빈 영역 가드 근거
+        if st["status"] == "done" and counts is not None:   # 빈 영역 가드 + 지형모드 근거
             out.empty = is_empty_result(counts)
             out.n_buildings = counts.get("n_buildings")
             out.n_pavement_polys = counts.get("n_pavement_polys")
             out.n_parcels = counts.get("n_parcels")
+            out.terrain_mode = counts.get("terrain_mode")
+            out.terrain_tilt_pct = counts.get("terrain_tilt_pct")
+            out.terrain_relief_m = counts.get("terrain_relief_m")
         return out
 
     @app.get("/jobs/{job_id}/result")

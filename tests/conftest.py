@@ -34,6 +34,18 @@ def write_synthetic_dem(path, punch_hole=False):
     return str(path)
 
 
+def write_flat_dem(path, z=50.0):
+    """고도 일정(평지) GeoTIFF — 자동 지형선택(auto_terrain) flat 판정 테스트용."""
+    W = H = 200
+    arr = np.full((H, W), float(z))
+    tr = from_bounds(DEM_WEST, DEM_SOUTH, DEM_EAST, DEM_NORTH, W, H)
+    with rasterio.open(path, "w", driver="GTiff", height=H, width=W, count=1,
+                       dtype="float64", crs="EPSG:4326", transform=tr,
+                       nodata=NODATA) as ds:
+        ds.write(arr, 1)
+    return str(path)
+
+
 @pytest.fixture(scope="session")
 def synthetic_dem(tmp_path_factory):
     return write_synthetic_dem(tmp_path_factory.mktemp("dem") / "synthetic.tif")

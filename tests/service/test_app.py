@@ -86,3 +86,19 @@ def test_result_before_done_409(client):
 
 def test_unknown_job_404(client):
     assert client.get("/jobs/nope").status_code == 404
+
+
+def test_auto_terrain_mode_in_status(client):
+    """auto_terrain 요청 → JobStatus.terrain_mode 노출(client=언덕 DEM → draped)."""
+    r = client.post("/jobs", json={"bbox": list(BBOX),
+                                   "options": {"formats": ["obj"], "grid": 60,
+                                               "auto_terrain": True}})
+    jid = r.json()["job_id"]
+    s = None
+    for _ in range(300):
+        s = client.get(f"/jobs/{jid}").json()
+        if s["status"] in ("done", "failed"):
+            break
+        time.sleep(0.2)
+    assert s["status"] == "done", s
+    assert s["terrain_mode"] == "draped"

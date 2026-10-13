@@ -67,3 +67,7 @@ class JobStatus(BaseModel):
     n_buildings: Optional[int] = None
     n_pavement_polys: Optional[int] = None
     n_parcels: Optional[int] = None
+    # 자동 지형선택 결과 — 웹이 "이 영역=flat/draped 판단" 표시 + override 근거.
+    terrain_mode: Optional[str] = None          # "flat" | "draped"
+    terrain_tilt_pct: Optional[float] = None
+    terrain_relief_m: Optional[float] = None

@@ -24,6 +24,7 @@ def run_job(bbox, options, key, work_dir, cache_dir):
         flat_slabs=bool(options.get("flat_slabs", False)),
         flatten=bool(options.get("flatten", False)),
         texture=bool(options.get("texture", False)),
+        auto_terrain=bool(options.get("auto_terrain", False)),
     )
     report = convert(
         layers["dem_path"], tuple(bbox), opt,
@@ -36,5 +37,8 @@ def run_job(bbox, options, key, work_dir, cache_dir):
                 z.write(path, arcname=os.path.basename(path))
     counts = {"n_buildings": report.n_buildings,
               "n_pavement_polys": report.n_pavement_polys,
-              "n_parcels": report.n_parcels}
+              "n_parcels": report.n_parcels,
+              "terrain_mode": report.terrain_mode,          # auto_terrain 결과(웹 노출/override 근거)
+              "terrain_tilt_pct": report.terrain_tilt_pct,
+              "terrain_relief_m": report.terrain_relief_m}
     return zip_path, counts

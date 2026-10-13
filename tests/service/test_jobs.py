@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from service import jobs, sources
-from tests.conftest import write_synthetic_dem, BBOX, SYN_BUILDINGS, SYN_LANDCOVER
+from tests.conftest import (write_flat_dem, write_synthetic_dem,
+                            BBOX, SYN_BUILDINGS, SYN_LANDCOVER)
 
 
 @pytest.fixture
@@ -85,3 +86,41 @@ def test_cache_hit_preserves_counts(mgr):
     _wait(mgr, mgr.submit(*req))
     jid2 = mgr.submit(*req)                        # 캐시 히트(즉시 done)
     assert mgr.status(jid2)["counts"]["n_buildings"] > 0
+
+
+# --- 자동 지형선택(auto_terrain) 서비스 배선 ---
+
+@pytest.fixture
+def flat_mgr(tmp_path, monkeypatch):
+    """평지 DEM — auto_terrain flat 판정용."""
+    def fake(bbox, key, dem_path):
+        write_flat_dem(dem_path)
+        return {"buildings": SYN_BUILDINGS, "cadastre": [],
+                "landcover": SYN_LANDCOVER, "roads": []}
+    monkeypatch.setattr(sources, "_fetch_layers", fake)
+    m = jobs.JobManager(base_dir=str(tmp_path), key="KEY",
+                        executor=ThreadPoolExecutor(max_workers=2))
+    yield m
+    m.shutdown()
+
+
+def test_auto_terrain_hilly_returns_draped(mgr):
+    """언덕 DEM + auto_terrain → counts.terrain_mode='draped' (ProcessPool 경계 넘어 전달)."""
+    jid = mgr.submit(list(BBOX), {"formats": ["obj"], "grid": 60, "auto_terrain": True})
+    st = _wait(mgr, jid)
+    assert st["counts"]["terrain_mode"] == "draped"
+    assert st["counts"]["terrain_relief_m"] > 1.0
+
+
+def test_auto_terrain_flat_returns_flat(flat_mgr):
+    """평지 DEM + auto_terrain → counts.terrain_mode='flat'."""
+    jid = flat_mgr.submit(list(BBOX), {"formats": ["obj"], "grid": 60, "auto_terrain": True})
+    st = _wait(flat_mgr, jid)
+    assert st["counts"]["terrain_mode"] == "flat"
+
+
+def test_terrain_mode_recorded_without_auto(mgr):
+    """auto_terrain 미지정이어도 모드 기록(기본 draped)."""
+    jid = mgr.submit(list(BBOX), {"formats": ["obj"], "grid": 60})
+    st = _wait(mgr, jid)
+    assert st["counts"]["terrain_mode"] == "draped"
