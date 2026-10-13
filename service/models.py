@@ -58,24 +58,12 @@ def is_empty_result(counts) -> bool:
     return all(int(counts.get(k, 0)) == 0 for k in _CONTENT_KEYS)
 
 
-# 희박/과소 판정 — 비어있진 않지만 건물이 너무 적으면(과소 선택) 모델이 '휑'해 보인다.
-# 비차단 안내용(결과는 정상 전달). 임계값은 보정 가능(docs/TODO A5 인접).
-SPARSE_BUILDING_THRESHOLD = 8
-
-
-def is_sparse_result(counts) -> bool:
-    if is_empty_result(counts):
-        return False                 # 완전 빈 영역은 empty 가드가 담당(이중 안내 방지)
-    return int(counts.get("n_buildings", 0)) < SPARSE_BUILDING_THRESHOLD
-
-
 class JobStatus(BaseModel):
     job_id: str
     status: str                # queued | running | done | failed
     error: Optional[str] = None
     # 완료(done) 시에만 채워짐 — 웹이 빈 영역 안내를 띄울 근거.
     empty: Optional[bool] = None
-    sparse: Optional[bool] = None       # 건물 소수(과소 선택) — 비차단 "더 넓게" 안내 근거
     n_buildings: Optional[int] = None
     n_pavement_polys: Optional[int] = None
     n_parcels: Optional[int] = None

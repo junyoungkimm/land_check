@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from .jobs import JobManager
-from .models import JobRequest, JobStatus, is_empty_result, is_sparse_result
+from .models import JobRequest, JobStatus, is_empty_result
 
 
 def create_app(base_dir=None, key=None, max_workers=None, executor=None):
@@ -37,7 +37,6 @@ def create_app(base_dir=None, key=None, max_workers=None, executor=None):
         out = JobStatus(job_id=st["job_id"], status=st["status"], error=st["error"])
         if st["status"] == "done" and counts is not None:   # 빈 영역 가드 + 지형모드 근거
             out.empty = is_empty_result(counts)
-            out.sparse = is_sparse_result(counts)
             out.n_buildings = counts.get("n_buildings")
             out.n_pavement_polys = counts.get("n_pavement_polys")
             out.n_parcels = counts.get("n_parcels")

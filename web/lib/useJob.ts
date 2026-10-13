@@ -11,7 +11,6 @@ export type JobState = {
   status?: string; // queued | running | done | failed
   error?: string;
   empty?: boolean; // done일 때만 — 건물·도로·지적 전무(빈 영역 안내 근거)
-  sparse?: boolean; // done일 때만 — 건물 소수(과소 선택) 비차단 안내 근거
 };
 
 export type JobOptions = {
@@ -51,8 +50,7 @@ export function useJob(pollMs = 1500) {
             return;
           }
           if (data.status === "done") {
-            setState({ phase: "done", jobId, status: "done",
-              empty: data.empty === true, sparse: data.sparse === true });
+            setState({ phase: "done", jobId, status: "done", empty: data.empty === true });
             return;
           }
           if (data.status === "failed") {
