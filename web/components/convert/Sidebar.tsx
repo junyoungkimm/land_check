@@ -112,7 +112,7 @@ export function Sidebar({ bbox, value, onChange, onConvert, onClear }: Props) {
         <h2 className="mb-2 text-sm font-semibold text-ink">③ 옵션</h2>
         <div className="space-y-3 text-sm">
           <label className="flex items-center justify-between gap-2">
-            <span>품질</span>
+            <span>해상도</span>
             <select
               className={cn("rounded border border-line bg-white px-2 py-1", FOCUS_RING)}
               value={value.grid}
