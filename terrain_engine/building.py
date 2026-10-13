@@ -5,7 +5,7 @@
 """
 import numpy as np
 import trimesh
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 
 from .project import project_xy
 
@@ -19,9 +19,15 @@ def _height(b, floor_height, default_levels):
     return default_levels * floor_height, False
 
 
-def extrude_buildings(buildings, epsg, origin, elev_fn, floor_height, default_levels):
-    """-> ([{"mesh","footprint_2d","holes_2d","assumed"}], warnings)."""
+def extrude_buildings(buildings, epsg, origin, elev_fn, floor_height, default_levels,
+                      clipbox=None):
+    """-> ([{"mesh","footprint_2d","holes_2d","assumed"}], warnings).
+
+    clipbox=(minx,miny,maxx,maxy) 미터: 주면 경계에 걸친 건물을 DEM(bbox) 범위로
+    '자르기'(반쪽 상자) — 도로·피복·마킹과 동일 패턴으로 지형 밖 돌출 제거(③).
+    """
     results, warnings = [], []
+    clip_rect = box(*clipbox) if clipbox is not None else None
     for b in buildings:
         try:
             fp = b.get("footprint") or []
@@ -40,6 +46,10 @@ def extrude_buildings(buildings, epsg, origin, elev_fn, floor_height, default_le
                 poly = poly.buffer(0)
             if poly.is_empty or poly.area < 1.0:
                 warnings.append("건물 면적 <1㎡ 또는 무효 — 스킵"); continue
+            if clip_rect is not None:                  # 경계 걸친 건물 자르기(③)
+                poly = poly.intersection(clip_rect)
+                if poly.is_empty or poly.area < 1.0:
+                    warnings.append("건물 클립 범위 밖 — 스킵"); continue
             h, real = _height(b, floor_height, default_levels)
             base = min(elev_fn(p[0], p[1]) for p in fp)
             parts = list(poly.geoms) if poly.geom_type == "MultiPolygon" else [poly]

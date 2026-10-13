@@ -154,9 +154,11 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
         pavements = pavements + markings        # 기존 드레이프 export 경로에 합류
     bld_results = []
     if buildings:
+        bclip = (float(Xl.min()), float(Yl.min()),     # 지형 밖 돌출 제거 — 건물도 bbox 클립(③)
+                 float(Xl.max()), float(Yl.max()))
         bld_results, bwarns = building_mod.extrude_buildings(
             buildings, epsg, origin, elev_fn,
-            options.floor_height, options.default_levels)
+            options.floor_height, options.default_levels, clipbox=bclip)
         report.warnings.extend(bwarns)
         report.n_buildings = len(bld_results)
         report.n_buildings_assumed = sum(1 for b in bld_results if b["assumed"])
