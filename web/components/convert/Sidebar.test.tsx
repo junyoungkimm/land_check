@@ -8,7 +8,7 @@ const gyerim: Bbox = [126.912, 35.158, 126.922, 35.168];
 const tooBig: Bbox = [126.9, 35.1, 127.3, 35.5]; // 0.4° > 0.2° 가드
 
 function value(partial: Partial<SidebarValue> = {}): SidebarValue {
-  return { formats: ["obj"], flatSlabs: false, flatten: false, grid: 200, ...partial };
+  return { formats: ["obj"], grid: 200, ...partial };
 }
 
 describe("변환 사이드바", () => {

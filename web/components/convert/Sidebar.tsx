@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 
 export type SidebarValue = {
   formats: FormatKey[]; // FormatKey 유니온 유지 — 오타·미허용 포맷을 컴파일타임에 차단(S1 payload 경계)
-  flatSlabs: boolean;
-  flatten: boolean;
   grid: number;
+  // 지형 처리(평평/지형)는 노출하지 않음 — 변환 시 auto_terrain=true로 엔진이 영역 기복에 맞춰
+  // 도심=평평·산=지형 자동 선택(ConvertTool). 수동 지정은 백엔드 능력으로 보존(필요 시 재노출).
 };
 
 type Props = {
@@ -111,24 +111,6 @@ export function Sidebar({ bbox, value, onChange, onConvert, onClear }: Props) {
       <section>
         <h2 className="mb-2 text-sm font-semibold text-ink">③ 옵션</h2>
         <div className="space-y-3 text-sm">
-          <label className="flex items-center justify-between">
-            <span>평평 슬래브</span>
-            <input
-              type="checkbox"
-              className={cn("size-4 accent-[var(--accent)]", FOCUS_RING)}
-              checked={value.flatSlabs}
-              onChange={(e) => onChange({ ...value, flatSlabs: e.target.checked })}
-            />
-          </label>
-          <label className="flex items-center justify-between">
-            <span>대지 평탄화</span>
-            <input
-              type="checkbox"
-              className={cn("size-4 accent-[var(--accent)]", FOCUS_RING)}
-              checked={value.flatten}
-              onChange={(e) => onChange({ ...value, flatten: e.target.checked })}
-            />
-          </label>
           <label className="flex items-center justify-between gap-2">
             <span>품질</span>
             <select

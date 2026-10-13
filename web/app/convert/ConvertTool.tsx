@@ -19,7 +19,7 @@ type Props = {
   pollMs?: number;
 };
 
-const DEFAULTS: SidebarValue = { formats: ["obj"], flatSlabs: false, flatten: false, grid: 200 };
+const DEFAULTS: SidebarValue = { formats: ["obj"], grid: 200 };
 
 export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
   const [bbox, setBbox] = useState<Bbox | null>(null);
@@ -42,9 +42,8 @@ export function ConvertTool({ renderMap, pollMs = 1500 }: Props) {
     if (!bbox) return;
     start(bbox, {
       formats: value.formats,
-      flat_slabs: value.flatSlabs,
-      flatten: value.flatten,
       grid: value.grid,
+      auto_terrain: true, // 지형 처리 자동(도심=평평·산=지형). 엔진/서비스가 영역 기복으로 판단.
     });
   };
 

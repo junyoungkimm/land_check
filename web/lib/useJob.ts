@@ -15,9 +15,8 @@ export type JobState = {
 
 export type JobOptions = {
   formats: string[];
-  flat_slabs?: boolean;
-  flatten?: boolean;
   grid?: number;
+  auto_terrain?: boolean; // 지형 처리 자동(도심=평평·산=지형). 서비스가 Options로 전달.
 };
 
 const INITIAL: JobState = { phase: "idle" };

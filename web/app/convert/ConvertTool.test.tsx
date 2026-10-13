@@ -51,6 +51,23 @@ describe("ConvertTool 상태 머신", () => {
     );
   });
 
+  it("변환 요청에 auto_terrain=true 가 담긴다(지형 자동선택·평평/지형 미노출)", async () => {
+    const fetchMock = (fetch as unknown as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "queued" }, 202))
+      .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "done" }));
+
+    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    await userEvent.click(screen.getByTestId("fake-draw"));
+    await userEvent.click(screen.getByRole("button", { name: /변환하기/ }));
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/jobs");
+    const body = JSON.parse(init.body as string);
+    expect(body.options.auto_terrain).toBe(true);
+    expect(body.options.flat_slabs).toBeUndefined();
+    expect(body.options.flatten).toBeUndefined();
+  });
+
   it("검색 결과 선택 → dropPin·suggestArea 호출(순서)", async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
       jsonRes({ results: [{ name: "역삼동", lat: 37.5, lon: 127.03, kind: "district" }] }),
