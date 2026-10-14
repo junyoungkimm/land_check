@@ -86,16 +86,23 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
             for name, _sub, rgb in groups}
     comps = {}
     n_skip = 0
+    from .facemerge import merge_submesh
     for name, sub, _rgb in groups:
         mat = mats[name]
         with builder.add_component_definition(name) as comp:
-            for tri in sub.faces:
-                pts = [tuple(sub.vertices[i] * _SKP_SCALE) for i in tri]
+            for face in merge_submesh(sub):
+                ext = [tuple(np.asarray(p) * _SKP_SCALE) for p in face["exterior"]]
+                holes = [[tuple(np.asarray(p) * _SKP_SCALE) for p in h]
+                         for h in face["holes"]]
+                kw = {}
+                if mat is not None:
+                    kw["material"] = mat
+                if holes:
+                    kw["holes"] = holes
                 try:
-                    comp.add_face(pts, material=mat) if mat is not None \
-                        else comp.add_face(pts)
+                    comp.add_face(ext, **kw)
                 except SkpWriteError:
-                    n_skip += 1                     # 퇴화(슬리버) 삼각형 — 무손실 스킵
+                    n_skip += 1                     # 퇴화(슬리버) 면 — 무손실 스킵
         comps[name] = comp
     for name, _sub, _rgb in groups:
         builder.add_instance(comps[name], translation=(0, 0, 0))
