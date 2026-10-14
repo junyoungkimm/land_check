@@ -289,8 +289,18 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None, pavemen
 
 
 def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavements=None):
-    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
+    """texture=False(단색/무채색 공통)면 n-gon obj(_objwriter, 선 정리). texture=True는
+    기존 Scene+절차적 텍스처 경로(_export_obj_textured)로 그대로."""
     pavements = pavements or []
+    if texture:
+        return _export_obj_textured(mesh, buildings, path, face_classes, texture, pavements)
+    from ._objwriter import write_obj
+    groups = _class_groups(mesh, buildings, face_classes, pavements)
+    write_obj([(name, merge_submesh(sub), rgb) for name, sub, rgb in groups], path)
+
+
+def _export_obj_textured(mesh, buildings, path, face_classes, texture, pavements):
+    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
     if face_classes is None:
         if not buildings and not pavements:
             mesh.export(path)
