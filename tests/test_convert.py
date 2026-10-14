@@ -27,8 +27,15 @@ def test_convert_end_to_end(synthetic_dem, tmp_path):
     assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
     for p in report.files.values():
         assert os.path.exists(p)
-    assert len(trimesh.load(report.files["obj"]).faces) == report.n_triangles
-    assert len(trimesh.load(report.files["stl"]).faces) == report.n_triangles
+    # obj는 선 정리(n-gon 병합)로 삼각형 수가 같거나 줄어든다(설계 의도) — stl은 그대로
+    # 삼각형이라 n_triangles와 정확히 일치, bbox로 obj 쪽 기하 손실 없음을 함께 확인.
+    # facemerge 평면성 게이트로 곡면 지형이 평탄화되지 않으므로 bbox는 (float 왕복 오차
+    # 수준으로) 정확히 보존된다 — 느슨한 Z 허용오차 불필요.
+    stl_mesh = trimesh.load(report.files["stl"])
+    assert len(stl_mesh.faces) == report.n_triangles
+    obj_mesh = trimesh.load(report.files["obj"])
+    assert len(obj_mesh.faces) <= report.n_triangles
+    assert np.allclose(obj_mesh.bounds, stl_mesh.bounds)
     mdoc = ezdxf.readfile(report.files["mesh_dxf"])
     assert mdoc.header["$INSUNITS"] == 6
     cdoc = ezdxf.readfile(report.files["contour_dxf"])
@@ -85,7 +92,12 @@ def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
     report = convert(synthetic_dem, BBOX, opt)
     assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
     assert report.n_buildings == 0 and report.n_parcels == 0
-    assert len(trimesh.load(report.files["obj"]).faces) == report.n_triangles
+    # obj는 n-gon 병합(선 정리)으로 삼각형 수가 줄 수 있다 — bbox로 손실 없음만 확인
+    # (평면성 게이트로 곡면 평탄화가 없어 bbox 정확 보존 — test_convert_end_to_end 참고)
+    obj_mesh = trimesh.load(report.files["obj"])
+    stl_mesh = trimesh.load(report.files["stl"])
+    assert len(obj_mesh.faces) <= report.n_triangles
+    assert np.allclose(obj_mesh.bounds, stl_mesh.bounds)
 
 
 def test_convert_with_landcover(synthetic_dem, tmp_path):
@@ -132,16 +144,26 @@ def test_convert_flatten_produces_flat_terrain(synthetic_dem, tmp_path):
     assert flat.n_triangles == real.n_triangles     # xy 삼각분할 불변(z만 변경)
 
 
+def _all_z(path):
+    """obj 재로드 z좌표 전체 — 선 정리(n-gon 라이터) 이후 TERRAIN/BUILDING은 무채색이어도
+    별도 그룹(Scene)으로 남는다(skp·3ds와 대칭 — "재질 없으면 합쳐짐"이던 예전 관례 폐기).
+    단일 Trimesh든 Scene이든 모든 지오메트리의 z를 모아 비교."""
+    m = trimesh.load(path)
+    if hasattr(m, "geometry"):
+        return np.concatenate([g.vertices[:, 2] for g in m.geometry.values()])
+    return m.vertices[:, 2]
+
+
 def test_convert_flatten_keeps_building_height(synthetic_dem, tmp_path):
     """flatten=True라도 건물은 높이 유지(평평한 대지 위로 압출). 지형만 눕힌다."""
     opt = Options(out_dir=str(tmp_path), grid=40, formats=("obj",), flatten=True)
     r = convert(synthetic_dem, BBOX, opt, buildings=SYN_BUILDINGS)
-    z = trimesh.load(r.files["obj"]).vertices[:, 2]  # 지형(평평)+건물 병합
+    z = _all_z(r.files["obj"])                       # 지형(평평)+건물 전체 z
     bare = convert(synthetic_dem, BBOX,
                    Options(out_dir=str(tmp_path / "b"), grid=40, formats=("obj",),
                            flatten=True))            # 건물 없는 평탄 대지
     # 평탄 대지는 z≈0, 건물 있으면 그 위로 솟아 z 범위 = 건물 높이대(200m 언덕 아님)
-    assert np.ptp(trimesh.load(bare.files["obj"]).vertices[:, 2]) < 1e-6
+    assert np.ptp(_all_z(bare.files["obj"])) < 1e-6
     assert 3.0 < np.ptp(z) < 60.0                    # 건물 높이만큼만(≥1층, 언덕 아님)
 
 

@@ -9,6 +9,8 @@ import ezdxf
 import numpy as np
 import trimesh
 
+from .facemerge import merge_submesh
+
 
 def _new_dxf():
     doc = ezdxf.new("R2010")
@@ -69,6 +71,8 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
     openskp는 지연 임포트: 다른 포맷 사용자는 미설치와 무관하게 동작.
     OpenSKP 제약(Task1 실증): add_material 전부 → add_component_definition(면 포함)
     전부 → add_instance 전부 3단계 순서. 인터리브 시 SkpWriteError.
+    면은 facemerge.merge_submesh로 coplanar 삼각형을 병합한 n-gon(홀 전달) — 삼각분할
+    엣지 제거(선 정리). add_face에 넘기는 단위는 병합 면이라 n_skip도 병합 면 기준.
     퇴화 면 방어(Task2 실증): 면적≈0 슬리버는 평면성 오판으로 SkpWriteError → 무손실 스킵.
     -> 스킵한 퇴화 면 수.
     """
@@ -89,13 +93,19 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
     for name, sub, _rgb in groups:
         mat = mats[name]
         with builder.add_component_definition(name) as comp:
-            for tri in sub.faces:
-                pts = [tuple(sub.vertices[i] * _SKP_SCALE) for i in tri]
+            for face in merge_submesh(sub):
+                ext = [tuple(np.asarray(p) * _SKP_SCALE) for p in face["exterior"]]
+                holes = [[tuple(np.asarray(p) * _SKP_SCALE) for p in h]
+                         for h in face["holes"]]
+                kw = {}
+                if mat is not None:
+                    kw["material"] = mat
+                if holes:
+                    kw["holes"] = holes
                 try:
-                    comp.add_face(pts, material=mat) if mat is not None \
-                        else comp.add_face(pts)
+                    comp.add_face(ext, **kw)
                 except SkpWriteError:
-                    n_skip += 1                     # 퇴화(슬리버) 삼각형 — 무손실 스킵
+                    n_skip += 1                     # 퇴화(슬리버) 면 — 무손실 스킵
         comps[name] = comp
     for name, _sub, _rgb in groups:
         builder.add_instance(comps[name], translation=(0, 0, 0))
@@ -279,8 +289,18 @@ def _export_mesh_dxf(mesh, buildings, cadastre, path, face_classes=None, pavemen
 
 
 def _export_obj(mesh, buildings, path, face_classes=None, texture=False, pavements=None):
-    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
+    """texture=False(단색/무채색 공통)면 n-gon obj(_objwriter, 선 정리). texture=True는
+    기존 Scene+절차적 텍스처 경로(_export_obj_textured)로 그대로."""
     pavements = pavements or []
+    if texture:
+        return _export_obj_textured(mesh, buildings, path, face_classes, texture, pavements)
+    from ._objwriter import write_obj
+    groups = _class_groups(mesh, buildings, face_classes, pavements)
+    write_obj([(name, merge_submesh(sub), rgb) for name, sub, rgb in groups], path)
+
+
+def _export_obj_textured(mesh, buildings, path, face_classes, texture, pavements):
+    """채색 모드(face_classes)면 Scene+MTL. texture=True면 절차적 텍스처. pavements=드레이프 면."""
     if face_classes is None:
         if not buildings and not pavements:
             mesh.export(path)
