@@ -9,6 +9,8 @@ import ezdxf
 import numpy as np
 import trimesh
 
+from .facemerge import merge_submesh
+
 
 def _new_dxf():
     doc = ezdxf.new("R2010")
@@ -69,6 +71,8 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
     openskp는 지연 임포트: 다른 포맷 사용자는 미설치와 무관하게 동작.
     OpenSKP 제약(Task1 실증): add_material 전부 → add_component_definition(면 포함)
     전부 → add_instance 전부 3단계 순서. 인터리브 시 SkpWriteError.
+    면은 facemerge.merge_submesh로 coplanar 삼각형을 병합한 n-gon(홀 전달) — 삼각분할
+    엣지 제거(선 정리). add_face에 넘기는 단위는 병합 면이라 n_skip도 병합 면 기준.
     퇴화 면 방어(Task2 실증): 면적≈0 슬리버는 평면성 오판으로 SkpWriteError → 무손실 스킵.
     -> 스킵한 퇴화 면 수.
     """
@@ -86,7 +90,6 @@ def _export_skp(mesh, buildings, path, face_classes=None, pavements=None):
             for name, _sub, rgb in groups}
     comps = {}
     n_skip = 0
-    from .facemerge import merge_submesh
     for name, sub, _rgb in groups:
         mat = mats[name]
         with builder.add_component_definition(name) as comp:
