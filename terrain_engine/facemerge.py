@@ -5,6 +5,7 @@ from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
 _EPS_AREA = 1e-6   # 제로면적만 스킵(마킹 점선 보존 — min_area 금지)
+_PLANAR_TOL = 0.01   # m — facet 정점이 평면서 이보다 벗어나면 병합 안 함(곡면 지형/드레이프 도로 보존)
 
 
 def _basis(normal):
@@ -38,15 +39,26 @@ def merge_submesh(mesh):
     out = []
     if len(mesh.faces) == 0:
         return out
-    fnormals = mesh.facets_normal
+    # trimesh 캐시 프로퍼티를 루프 전 1회 스냅샷 — 루프 내 재접근 시 매번 메쉬 전체를
+    # 재해시(캐시 유효성 검사)해 face 수에 비례해 폭발(계림동 드레이프 ~70k face서 163s).
+    verts_all = np.asarray(mesh.vertices)
+    faces_all = np.asarray(mesh.faces)
+    fnormals = np.asarray(mesh.facets_normal)
+    face_normals = np.asarray(mesh.face_normals)
     covered = set()
     for gi, fidx in enumerate(mesh.facets):
-        covered.update(int(i) for i in fidx)
         u, v, n = _basis(fnormals[gi])
-        origin = np.asarray(mesh.vertices[mesh.faces[fidx[0]][0]], float)
+        origin = np.asarray(verts_all[faces_all[fidx[0]][0]], float)
+        # 평면성 게이트: mesh.facets는 trimesh 곡률 휴리스틱(radii/span)이라 근사-coplanar
+        # 삼각형도 느슨히 묶는다. 평면서 _PLANAR_TOL 이상 벗어나면 병합 스킵 → 곡면 지형/
+        # 드레이프 도로는 원본 삼각형 그대로 유지(아래 단독삼각 경로로 떨어짐, Z 왜곡 없음).
+        verts = verts_all[faces_all[fidx].ravel()]
+        if np.abs((verts - origin) @ n).max() > _PLANAR_TOL:
+            continue        # covered에 추가 안 함 — 하위 단독삼각 루프가 원본 삼각형으로 유지
+        covered.update(int(i) for i in fidx)
         polys2d = []
         for fi in fidx:
-            p3 = mesh.vertices[mesh.faces[fi]]
+            p3 = verts_all[faces_all[fi]]
             p2 = [((p - origin) @ u, (p - origin) @ v) for p in p3]
             poly = Polygon(p2)
             if not poly.is_valid:
@@ -64,9 +76,9 @@ def merge_submesh(mesh):
             holes = [_ring_to_3d(r.coords, origin, u, v, want_ccw=False)
                      for r in pg.interiors]
             out.append({"exterior": ext, "holes": holes, "normal": tuple(n)})
-    for fi in range(len(mesh.faces)):          # facet 밖 단독 삼각형 유지
+    for fi in range(len(faces_all)):          # facet 밖 단독 삼각형 유지
         if fi in covered:
             continue
-        tri = [tuple(np.asarray(mesh.vertices[i], float)) for i in mesh.faces[fi]]
-        out.append({"exterior": tri, "holes": [], "normal": tuple(mesh.face_normals[fi])})
+        tri = [tuple(np.asarray(verts_all[i], float)) for i in faces_all[fi]]
+        out.append({"exterior": tri, "holes": [], "normal": tuple(face_normals[fi])})
     return out

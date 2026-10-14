@@ -29,15 +29,13 @@ def test_convert_end_to_end(synthetic_dem, tmp_path):
         assert os.path.exists(p)
     # obj는 선 정리(n-gon 병합)로 삼각형 수가 같거나 줄어든다(설계 의도) — stl은 그대로
     # 삼각형이라 n_triangles와 정확히 일치, bbox로 obj 쪽 기하 손실 없음을 함께 확인.
+    # facemerge 평면성 게이트로 곡면 지형이 평탄화되지 않으므로 bbox는 (float 왕복 오차
+    # 수준으로) 정확히 보존된다 — 느슨한 Z 허용오차 불필요.
     stl_mesh = trimesh.load(report.files["stl"])
     assert len(stl_mesh.faces) == report.n_triangles
     obj_mesh = trimesh.load(report.files["obj"])
     assert len(obj_mesh.faces) <= report.n_triangles
-    # XY는 정확히 보존. Z는 facemerge.merge_submesh(Task1, 허용오차 기반 facets 병합)가
-    # 완전 평면이 아닌 근사-coplanar 삼각형 묶음도 공유 평면에 투영할 수 있어(건물/포장
-    # 평면에선 무해하지만 굴곡진 지형에선 ~1m 내 미세한 bbox 흔들림 관찰됨) 느슨한 허용오차.
-    assert np.allclose(obj_mesh.bounds[:, :2], stl_mesh.bounds[:, :2], atol=0.01)
-    assert np.allclose(obj_mesh.bounds[:, 2], stl_mesh.bounds[:, 2], atol=1.5)
+    assert np.allclose(obj_mesh.bounds, stl_mesh.bounds)
     mdoc = ezdxf.readfile(report.files["mesh_dxf"])
     assert mdoc.header["$INSUNITS"] == 6
     cdoc = ezdxf.readfile(report.files["contour_dxf"])
@@ -95,12 +93,11 @@ def test_convert_backward_compat_no_layers(synthetic_dem, tmp_path):
     assert set(report.files) == {"obj", "stl", "mesh_dxf", "contour_dxf"}
     assert report.n_buildings == 0 and report.n_parcels == 0
     # obj는 n-gon 병합(선 정리)으로 삼각형 수가 줄 수 있다 — bbox로 손실 없음만 확인
-    # (Z 허용오차 사유는 test_convert_end_to_end 주석 참고 — facemerge 허용오차 기반 병합)
+    # (평면성 게이트로 곡면 평탄화가 없어 bbox 정확 보존 — test_convert_end_to_end 참고)
     obj_mesh = trimesh.load(report.files["obj"])
     stl_mesh = trimesh.load(report.files["stl"])
     assert len(obj_mesh.faces) <= report.n_triangles
-    assert np.allclose(obj_mesh.bounds[:, :2], stl_mesh.bounds[:, :2], atol=0.01)
-    assert np.allclose(obj_mesh.bounds[:, 2], stl_mesh.bounds[:, 2], atol=1.5)
+    assert np.allclose(obj_mesh.bounds, stl_mesh.bounds)
 
 
 def test_convert_with_landcover(synthetic_dem, tmp_path):
