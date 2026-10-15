@@ -18,6 +18,8 @@ DASH_M = 3.0             # 점선 대시 길이
 GAP_M = 5.0              # 점선 간격
 MIN_MARKED_LANES = 4     # 이 미만(골목)은 마킹 없음
 _MIN_RIBBON_AREA = 0.02  # 리본 순응 최소 면적(㎡) — 0.15m×짧은대시 통과
+CENTERLINE_WIDTH_M = 0.15   # 도로중심선 리본 폭(m)
+CENTERLINE_LIFT_M = 0.03    # 마킹(중앙선) 위로 살짝 — z-fighting 회피
 
 
 def _dash_segments(line, dash=DASH_M, gap=GAP_M):
@@ -51,9 +53,9 @@ def _line_parts(line):
             if p.geom_type == "LineString" and not p.is_empty and p.length >= 0.1]
 
 
-def _ribbon_rings(seg, epsg, origin):
-    """선분 → 폭 buffer 리본 폴리곤들의 (lon,lat) 외곽 링 리스트."""
-    ribbon = seg.buffer(MARKING_WIDTH_M / 2.0, cap_style="flat")
+def _ribbon_rings(seg, epsg, origin, width=MARKING_WIDTH_M):
+    """선분 → 폭 buffer 리본 폴리곤들의 (lon,lat) 외곽 링 리스트(마킹·중심선 공용)."""
+    ribbon = seg.buffer(width / 2.0, cap_style="flat")
     polys = ribbon.geoms if ribbon.geom_type == "MultiPolygon" else [ribbon]
     rings = []
     for poly in polys:
@@ -97,4 +99,64 @@ def generate_markings(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
                             continue
                         if mesh is not None:       # 슬리버/클립밖은 조용히(마킹 다수)
                             results.append({"class": cls, "mesh": mesh})
+    return results, warnings
+
+
+def project_centerlines(roads, epsg, origin, clipbox=None):
+    """도로중심선 → 미터 2D 폴리라인(+bbox 클립). siteplan 단일선용. -> [[(x,y),...], ...]."""
+    from shapely.geometry import box
+    clip = box(*clipbox) if clipbox else None
+    out = []
+    for road in roads:
+        cl = road.get("centerline") or []
+        if len(cl) < 2:
+            continue
+        cx, cy = project_xy(np.array([p[0] for p in cl]),
+                            np.array([p[1] for p in cl]), epsg, origin)
+        line = LineString(np.column_stack([cx, cy]))
+        if clip is not None:
+            line = line.intersection(clip)
+            if line.is_empty:
+                continue
+        out.extend(_linestring_coords(line))
+    return out
+
+
+def _linestring_coords(geom):
+    """(Multi/GeometryCollection 포함) geometry → [[(x,y),...]] — LineString 파트(≥2점)만.
+
+    clip 교집합은 GeometryCollection(LineString+Point 등)일 수 있어, MultiLineString만
+    분해하면 LineString이 조용히 드롭된다(리뷰). getattr로 Multi/Collection 균일 처리.
+    """
+    out = []
+    for part in getattr(geom, "geoms", [geom]):
+        if part.geom_type == "LineString" and len(part.coords) >= 2:
+            out.append([(float(x), float(y)) for x, y in part.coords])
+    return out
+
+
+def generate_centerlines(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
+    """표준 도로 리스트 → 드레이프 중심선 리본 면(모든 도로). -> ([{"class","mesh"}], warnings).
+
+    마킹과 독립(차로수 게이트 없음). 링 단위 try/except 격리(convert 중단 방지).
+    """
+    results, warnings = [], []
+    offset = DRAPE_OFFSET_M + MARKING_OFFSET_M + CENTERLINE_LIFT_M
+    for road in roads:
+        cl = road.get("centerline") or []
+        if len(cl) < 2:
+            continue
+        cx, cy = project_xy(np.array([p[0] for p in cl]),
+                            np.array([p[1] for p in cl]), epsg, origin)
+        line_m = LineString(np.column_stack([cx, cy]))
+        for ring in _ribbon_rings(line_m, epsg, origin, width=CENTERLINE_WIDTH_M):
+            try:
+                mesh, _note = conform_ring_to_terrain(
+                    ring, epsg, origin, elev_fn, densify_m, offset,
+                    clipbox, min_area=0.0)
+            except Exception:
+                warnings.append("도로중심선 처리 실패 — 스킵")
+                continue
+            if mesh is not None:
+                results.append({"class": "road_centerline", "mesh": mesh})
     return results, warnings

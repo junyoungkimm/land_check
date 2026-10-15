@@ -601,3 +601,38 @@ def test_export_mesh_dxf_marking_layer(tmp_path):
     _export_mesh_dxf(mesh, [], [], p, face_classes=None, pavements=pavements)
     doc = ezdxf.readfile(p)
     assert "MARKING_WHITE" in {ly.dxf.name for ly in doc.layers}
+
+
+def test_pavement_color_centerline_is_cyan():
+    from terrain_engine.export import _pavement_color
+    assert _pavement_color("road_centerline") == "#00c8c8"
+
+
+def _ribbon_pavement():
+    """siteplan/colorplan 테스트용 road_centerline 리본 pavement(평평 쿼드)."""
+    import trimesh
+    m = trimesh.Trimesh(vertices=[[0, -0.1, 0], [10, -0.1, 0], [10, 0.1, 0], [0, 0.1, 0]],
+                        faces=[[0, 1, 2], [0, 2, 3]], process=False)
+    return {"class": "road_centerline", "mesh": m}
+
+
+def test_siteplan_road_centerline_single_line_not_ribbon(tmp_path):
+    import ezdxf
+    from terrain_engine.export import export_siteplan_dxf
+    pav = [_ribbon_pavement()]                      # 리본 pavement(외곽 스킵돼야)
+    lines = [[(0.0, 0.0), (10.0, 0.0)]]             # 단일 중심선
+    p = export_siteplan_dxf([], [], [], str(tmp_path),
+                            pavements=pav, road_centerlines=lines)
+    doc = ezdxf.readfile(p)
+    cl = [e for e in doc.modelspace()
+          if e.dxf.layer == "ROAD_CENTERLINE" and e.dxftype() == "LWPOLYLINE"]
+    assert len(cl) == 1                             # 단일선 1개(리본 외곽 2개 아님)
+    assert len(cl[0]) == 2                          # 2점 폴리라인
+
+
+def test_colorplan_skips_road_centerline(tmp_path):
+    import ezdxf
+    from terrain_engine.export import export_colorplan_dxf
+    p = export_colorplan_dxf([], [_ribbon_pavement()], {}, str(tmp_path))
+    doc = ezdxf.readfile(p)
+    assert "ROAD_CENTERLINE" not in {e.dxf.layer for e in doc.modelspace()}

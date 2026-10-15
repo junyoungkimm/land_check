@@ -302,3 +302,30 @@ def test_convert_terrain_mode_recorded_without_auto(synthetic_dem, tmp_path):
     opt = Options(out_dir=str(tmp_path), grid=40)
     r = convert(synthetic_dem, BBOX, opt)
     assert r.terrain_mode == "draped"
+
+
+def test_convert_roads_adds_centerline_3d_and_siteplan(synthetic_dem, tmp_path):
+    import ezdxf, trimesh
+    from terrain_engine import Options, convert
+    from tests.conftest import BBOX
+    road = {"centerline": [(126.986, 37.5505), (126.990, 37.5505)],
+            "lanes": 2, "width": 7.0}
+    opt = Options(out_dir=str(tmp_path), grid=40,
+                  formats=("obj", "siteplan_dxf"))
+    report = convert(synthetic_dem, BBOX, opt, roads=[road])
+    assert report.n_road_centerlines >= 1
+    # 3D: obj에 ROAD_CENTERLINE 오브젝트
+    text = open(report.files["obj"]).read()
+    assert "\no ROAD_CENTERLINE" in text or text.startswith("o ROAD_CENTERLINE")
+    # 2D: siteplan에 ROAD_CENTERLINE 레이어 단일선
+    doc = ezdxf.readfile(report.files["siteplan_dxf"])
+    cl = [e for e in doc.modelspace() if e.dxf.layer == "ROAD_CENTERLINE"]
+    assert len(cl) >= 1
+
+
+def test_convert_no_roads_no_centerline(synthetic_dem, tmp_path):
+    from terrain_engine import Options, convert
+    from tests.conftest import BBOX
+    opt = Options(out_dir=str(tmp_path), grid=40, formats=("obj", "siteplan_dxf"))
+    report = convert(synthetic_dem, BBOX, opt)
+    assert report.n_road_centerlines == 0
