@@ -37,6 +37,7 @@ class Report:
     landcover_coverage: float = 0.0  # ground 제외 분류된 삼각형 비율(%)
     n_pavement_polys: int = 0        # 드레이프 성공 포장면(도로·주차장) 폴리곤 수
     n_marking_polys: int = 0         # 생성된 차선 마킹 리본 수(v2b)
+    n_road_centerlines: int = 0      # 생성된 도로중심선 리본 수
     terrain_mode: str = "draped"     # 적용된 지형 모드 "flat"|"draped" (auto_terrain 또는 명시)
     terrain_tilt_pct: float = 0.0    # auto_terrain 판단 지표: 평면 기울기(%)
     terrain_relief_m: float = 0.0    # auto_terrain 판단 지표: 기복(m)

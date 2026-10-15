@@ -151,7 +151,11 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
             roads, epsg, origin, elev_fn, options.densify_m, clipbox=mclip)
         report.warnings.extend(mwarns)
         report.n_marking_polys = len(markings)
-        pavements = pavements + markings        # 기존 드레이프 export 경로에 합류
+        centerlines, cwarns = marking_mod.generate_centerlines(
+            roads, epsg, origin, elev_fn, options.densify_m, clipbox=mclip)
+        report.warnings.extend(cwarns)
+        report.n_road_centerlines = len(centerlines)
+        pavements = pavements + markings + centerlines   # 드레이프 export 경로 합류
     bld_results = []
     if buildings:
         bclip = (float(Xl.min()), float(Yl.min()),     # 지형 밖 돌출 제거 — 건물도 bbox 클립(③)
@@ -183,9 +187,14 @@ def convert(dem_source, bbox, options, buildings=None, cadastre=None, landcover=
     if "contour_dxf" in options.formats:
         files["contour_dxf"] = export_mod.export_contour_dxf(contours, options.out_dir)
     if "siteplan_dxf" in options.formats:
+        road_cls = (marking_mod.project_centerlines(
+            roads, epsg, origin,
+            clipbox=(float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max())))
+            if roads else [])
         files["siteplan_dxf"] = export_mod.export_siteplan_dxf(
             bld_results, parcels, contours, options.out_dir,
-            pavements=pavements, landcover_polys=landcover_polys)
+            pavements=pavements, landcover_polys=landcover_polys,
+            road_centerlines=road_cls)
     if "colorplan_dxf" in options.formats:         # 2D 채색 평면(클린 색면, 삼각형 없음)
         extent = (float(Xl.min()), float(Yl.min()), float(Xl.max()), float(Yl.max()))
         files["colorplan_dxf"] = export_mod.export_colorplan_dxf(
