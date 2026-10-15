@@ -20,7 +20,8 @@ def _new_dxf():
 
 BUILDING_COLOR = "#f2ede1"   # 채색 모드 건물 웜화이트 (스펙 §1)
 
-MARKING_COLORS = {"marking_white": "#ffffff", "marking_yellow": "#f2c200"}
+MARKING_COLORS = {"marking_white": "#ffffff", "marking_yellow": "#f2c200",
+                  "road_centerline": "#00c8c8"}   # 중심선(시안) — 솔리드 색 overlay 클래스
 
 
 def _pavement_color(cls):
@@ -447,6 +448,8 @@ def export_colorplan_dxf(buildings, pavements, landcover_polys, out_dir, extent=
         for ring in rings:
             _hatch(list(ring), cls.upper(), cls)
     for cls, geom in _pavement_footprints_2d(pavements).items():   # 도로·인도·주차
+        if cls == "road_centerline":        # 중심선은 색면 아님 — siteplan 단일선만
+            continue
         polys = geom.geoms if geom.geom_type == "MultiPolygon" else [geom]
         for pg in polys:
             _hatch(list(pg.exterior.coords), cls.upper(), cls,
@@ -478,7 +481,7 @@ def _pavement_footprints_2d(pavements):
 
 
 def export_siteplan_dxf(buildings, parcels, contours, out_dir,
-                        pavements=None, landcover_polys=None):
+                        pavements=None, landcover_polys=None, road_centerlines=None):
     """2D 배치도: 건물+지적+지번+등고선 + 도로·인도 외곽 + 녹지·하천 클린 폴리곤. -> path
 
     pavements(드레이프 면 [{"class","mesh"}]) → 클래스별 2D 외곽선(ROAD·SIDEWALK…).
@@ -488,6 +491,7 @@ def export_siteplan_dxf(buildings, parcels, contours, out_dir,
     from shapely.geometry import Polygon  # 지역 import — 라벨 내부점 계산용
     pavements = pavements or []
     landcover_polys = landcover_polys or {}
+    road_centerlines = road_centerlines or []
     p = os.path.join(out_dir, "terrain_siteplan.dxf")
     doc = _new_dxf()
     for name, color in [("BUILDING", 3), ("CADASTRE", 2), ("CADASTRE_LABEL", 4),
@@ -501,6 +505,8 @@ def export_siteplan_dxf(buildings, parcels, contours, out_dir,
             msp.add_lwpolyline(ring, close=True).dxf.layer = name
     pave_fp = _pavement_footprints_2d(pavements)
     for cls, geom in pave_fp.items():                  # 도로·인도 외곽선(클래스별 레이어)
+        if cls == "road_centerline":        # 리본 외곽 대신 단일선(아래)으로
+            continue
         name = cls.upper()
         doc.layers.add(name, color=_PAVE_ACI.get(cls, 8))
         polys = geom.geoms if geom.geom_type == "MultiPolygon" else [geom]
@@ -526,5 +532,9 @@ def export_siteplan_dxf(buildings, parcels, contours, out_dir,
         layer = "CONTOUR_MAJOR" if c["is_major"] else "CONTOUR_MINOR"
         pl = msp.add_lwpolyline(c["points"]); pl.dxf.layer = layer
         pl.dxf.elevation = c["level"]
+    if road_centerlines:                     # 도로중심선 단일선(열린 폴리라인)
+        doc.layers.add("ROAD_CENTERLINE", color=4)   # cyan ACI(자리표시 — 실무자 remap)
+        for coords in road_centerlines:
+            msp.add_lwpolyline(coords).dxf.layer = "ROAD_CENTERLINE"
     doc.saveas(p)
     return p
