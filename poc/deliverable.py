@@ -23,6 +23,7 @@ from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (derive_landcover_from_cadastre,
                                                      fetch_vworld_landcover)
+from terrain_engine.sources.vworld_road import fetch_vworld_road
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운 (약 1km)
@@ -40,6 +41,8 @@ LAYERS_TXT = """{site} — land_check 딜리버러블 레이어/클래스 안내
   ROAD           도로 (바닥 z=0 기준)
   SIDEWALK       인도 (도로보다 +140mm 연석 — carve로 겹침 제거)
   PARKING        주차장
+  MARKING_WHITE/YELLOW  차선 마킹(흰 차로선·노란 중앙선) — 4차로+ 도로
+  ROAD_CENTERLINE       도로중심선(모든 도로, 얇은 리본 — 2D는 단일선)
   GREEN          녹지 (산/논밭)  ※3D도 클린 슬래브
   WATER          하천           ※3D도 클린 슬래브
   TERRAIN        평평 바닥판 (그 외 지형)
@@ -49,6 +52,7 @@ LAYERS_TXT = """{site} — land_check 딜리버러블 레이어/클래스 안내
   terrain_colorplan.dxf  클래스별 SOLID HATCH 색면 (클린·삼각형 없음, mesh_dxf 대체)
   terrain_siteplan.dxf   라인 워크플로용 클린 벡터 경계 + CADASTRE 지번
     ROAD / SIDEWALK   도로·인도 외곽선
+    ROAD_CENTERLINE   도로중심선 단일선(라인 워크용 — 리본 외곽 아님)
     GREEN / WATER     녹지·하천 클린 폴리곤
     BUILDING          건물 풋프린트
     CADASTRE          지적 경계 + CADASTRE_LABEL(지번)
@@ -81,7 +85,9 @@ def main():
     lc = fetch_vworld_landcover(bbox, key)
     der = derive_landcover_from_cadastre(cad)
     sw = fetch_vworld_sidewalk(bbox, key)
-    print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복묶음 {len(lc)}+{len(der)} · 인도묶음 {len(sw)}")
+    roads = fetch_vworld_road(bbox, key)
+    print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복묶음 {len(lc)}+{len(der)} · "
+          f"인도묶음 {len(sw)} · 도로중심선 {len(roads)}")
 
     os.makedirs(out, exist_ok=True)
     dem = fetch_terrarium(bbox, f"{out}/dem.tif")
@@ -89,7 +95,8 @@ def main():
     fmts = ("obj", "fbx", "skp", "3ds", "siteplan_dxf", "colorplan_dxf")
     opt = Options(out_dir=out, grid=200, formats=fmts, flat_slabs=True)
     print(f"convert(flat_slabs=True) formats={fmts} …")
-    r = convert(dem, bbox, opt, buildings=bld, cadastre=cad, landcover=lc + der + sw)
+    r = convert(dem, bbox, opt, buildings=bld, cadastre=cad,
+                landcover=lc + der + sw, roads=roads)
 
     with open(f"{out}/LAYERS.txt", "w") as f:
         f.write(LAYERS_TXT.format(site=name))
@@ -98,6 +105,7 @@ def main():
     print(f"딜리버러블 생성 완료 → {out}/")
     print(f"  슬래브 {r.n_pavement_polys} · 건물 {r.n_buildings} · 지적 {r.n_parcels} · "
           f"바닥정점 {r.n_points}")
+    print(f"  마킹 {r.n_marking_polys} · 중심선 {r.n_road_centerlines}")
     for fmt in fmts:
         p = r.files.get(fmt)
         if p and os.path.exists(p):
