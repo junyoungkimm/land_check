@@ -53,9 +53,9 @@ def _line_parts(line):
             if p.geom_type == "LineString" and not p.is_empty and p.length >= 0.1]
 
 
-def _ribbon_rings(seg, epsg, origin):
-    """선분 → 폭 buffer 리본 폴리곤들의 (lon,lat) 외곽 링 리스트."""
-    ribbon = seg.buffer(MARKING_WIDTH_M / 2.0, cap_style="flat")
+def _ribbon_rings(seg, epsg, origin, width=MARKING_WIDTH_M):
+    """선분 → 폭 buffer 리본 폴리곤들의 (lon,lat) 외곽 링 리스트(마킹·중심선 공용)."""
+    ribbon = seg.buffer(width / 2.0, cap_style="flat")
     polys = ribbon.geoms if ribbon.geom_type == "MultiPolygon" else [ribbon]
     rings = []
     for poly in polys:
@@ -118,24 +118,21 @@ def project_centerlines(roads, epsg, origin, clipbox=None):
             line = line.intersection(clip)
             if line.is_empty:
                 continue
-        for part in (line.geoms if line.geom_type == "MultiLineString" else [line]):
-            if part.geom_type == "LineString" and len(part.coords) >= 2:
-                out.append([(float(x), float(y)) for x, y in part.coords])
+        out.extend(_linestring_coords(line))
     return out
 
 
-def _centerline_rings(line_m, epsg, origin):
-    """중심선 미터 LineString → 폭 buffer 리본의 (lon,lat) 외곽 링들."""
-    ribbon = line_m.buffer(CENTERLINE_WIDTH_M / 2.0, cap_style="flat")
-    polys = ribbon.geoms if ribbon.geom_type == "MultiPolygon" else [ribbon]
-    rings = []
-    for poly in polys:
-        if poly.is_empty:
-            continue
-        rx, ry = poly.exterior.coords.xy
-        rlon, rlat = unproject_xy(np.asarray(rx), np.asarray(ry), epsg, origin)
-        rings.append(list(zip(rlon, rlat)))
-    return rings
+def _linestring_coords(geom):
+    """(Multi/GeometryCollection 포함) geometry → [[(x,y),...]] — LineString 파트(≥2점)만.
+
+    clip 교집합은 GeometryCollection(LineString+Point 등)일 수 있어, MultiLineString만
+    분해하면 LineString이 조용히 드롭된다(리뷰). getattr로 Multi/Collection 균일 처리.
+    """
+    out = []
+    for part in getattr(geom, "geoms", [geom]):
+        if part.geom_type == "LineString" and len(part.coords) >= 2:
+            out.append([(float(x), float(y)) for x, y in part.coords])
+    return out
 
 
 def generate_centerlines(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
@@ -152,7 +149,7 @@ def generate_centerlines(roads, epsg, origin, elev_fn, densify_m, clipbox=None):
         cx, cy = project_xy(np.array([p[0] for p in cl]),
                             np.array([p[1] for p in cl]), epsg, origin)
         line_m = LineString(np.column_stack([cx, cy]))
-        for ring in _centerline_rings(line_m, epsg, origin):
+        for ring in _ribbon_rings(line_m, epsg, origin, width=CENTERLINE_WIDTH_M):
             try:
                 mesh, _note = conform_ring_to_terrain(
                     ring, epsg, origin, elev_fn, densify_m, offset,

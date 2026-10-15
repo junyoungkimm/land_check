@@ -180,3 +180,22 @@ def test_generate_centerlines_isolates_failure():
     res, warns = m.generate_centerlines([{"centerline": _LINE, "lanes": 2}],
                                         epsg, origin, boom, densify_m=5.0)
     assert res == [] and len(warns) >= 1
+
+
+def test_linestring_coords_handles_geometrycollection():
+    """clip 교집합이 GeometryCollection(LineString+Point)일 때 LineString만 유지(2D 드롭 방지)."""
+    from shapely.geometry import box, LineString
+    from terrain_engine.marking import _linestring_coords
+    gc = LineString([(5, 5), (20, 20), (10, 0)]).intersection(box(0, 0, 10, 10))
+    assert gc.geom_type == "GeometryCollection"      # 전제(LineString + Point)
+    coords = _linestring_coords(gc)
+    assert len(coords) == 1                           # Point 제외, LineString만
+    assert coords[0] == [(5.0, 5.0), (10.0, 10.0)]
+
+
+def test_linestring_coords_plain_and_multi():
+    from shapely.geometry import LineString, MultiLineString
+    from terrain_engine.marking import _linestring_coords
+    assert _linestring_coords(LineString([(0, 0), (1, 1)])) == [[(0.0, 0.0), (1.0, 1.0)]]
+    ml = MultiLineString([[(0, 0), (1, 0)], [(2, 2), (3, 2)]])
+    assert len(_linestring_coords(ml)) == 2

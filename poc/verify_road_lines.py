@@ -27,9 +27,9 @@ def _obj_has(path, name):
         return any(ln.strip() == f"o {name}" for ln in f)
 
 
-def run(name, bbox, auto):
+def run(idx, name, bbox, auto):
     key = os.environ["VWORLD_KEY"]
-    out = f"poc/out_rl_{abs(hash(name)) % 10000}"
+    out = f"poc/out_rl_{idx}"                 # 안정 인덱스(해시는 PYTHONHASHSEED로 매 실행 변동)
     os.makedirs(out, exist_ok=True)
     dem = fetch_terrarium(bbox, f"{out}/dem.tif")
     bld = fetch_vworld_buildings(bbox, key)
@@ -47,6 +47,7 @@ def run(name, bbox, auto):
         ("중심선 드레이프 실패 0", cl_fail == 0, f"실패 {cl_fail}"),
         ("obj ROAD_CENTERLINE 실재", _obj_has(r.files["obj"], "ROAD_CENTERLINE"), "3D"),
         ("siteplan 단일선 ≥1", n_site_cl >= 1, f"{n_site_cl}선"),
+        ("마킹 생성 ≥1", r.n_marking_polys >= 1, f"{r.n_marking_polys}개"),
     ]
     ok = sum(p for _, p, _ in checks)
     print(f"\n[{name}] mode={r.terrain_mode} 도로세그 {len(roads)} 마킹 {r.n_marking_polys}")
@@ -58,7 +59,7 @@ def run(name, bbox, auto):
 def main():
     if not os.environ.get("VWORLD_KEY"):
         print("VWORLD_KEY 필요"); return 2
-    allok = all(run(n, b, a) for n, b, a in REGIONS)
+    allok = all(run(i, n, b, a) for i, (n, b, a) in enumerate(REGIONS))
     print("\n" + ("전체 통과 ✅" if allok else "실패 — 조사 필요 ❌"))
     return 0 if allok else 1
 
