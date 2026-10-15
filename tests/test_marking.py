@@ -124,3 +124,59 @@ def test_marking_curved_centerline_produces_markings():
         [{"centerline": curve, "lanes": 4, "width": 25.6, "median": False}],
         epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
     assert len(res) > 0                          # 곡선에서도 마킹 생성(크래시 없음)
+
+
+def test_project_centerlines_projects_and_clips():
+    from terrain_engine.marking import project_centerlines
+    epsg, origin = _frame()
+    roads = [{"centerline": _LINE, "lanes": 2, "width": 7.0},
+             {"centerline": [(126.5, 37.5), (126.6, 37.5)], "lanes": 2, "width": 7.0}]
+    from terrain_engine.project import project_xy
+    xs, ys = project_xy(np.array([126.985, 126.991]),
+                        np.array([37.549, 37.552]), epsg, origin)
+    clip = (xs.min(), ys.min(), xs.max(), ys.max())          # _LINE만 포함
+    polys = project_centerlines(roads, epsg, origin, clipbox=clip)
+    assert len(polys) == 1                                   # bbox 밖 도로는 제외
+    assert all(len(p) >= 2 for p in polys)
+    assert all(len(pt) == 2 for pt in polys[0])              # (x,y) 2D
+
+
+def test_project_centerlines_skips_short():
+    from terrain_engine.marking import project_centerlines
+    epsg, origin = _frame()
+    roads = [{"centerline": [(126.986, 37.5505)], "lanes": 2}]  # 1점
+    assert project_centerlines(roads, epsg, origin) == []
+
+
+def test_generate_centerlines_all_lanes_including_narrow():
+    """마킹과 달리 차로수 게이트 없음 — 1차로(골목)도 중심선 리본 생성."""
+    from terrain_engine.marking import generate_centerlines
+    epsg, origin = _frame()
+    roads = [{"centerline": _LINE, "lanes": 1, "width": 3.0},
+             {"centerline": _LINE, "lanes": 4, "width": 25.6}]
+    res, warns = generate_centerlines(roads, epsg, origin,
+                                      lambda lo, la: 50.0, densify_m=5.0)
+    assert len(res) == 2                                     # 1차로도 포함
+    assert all(r["class"] == "road_centerline" for r in res)
+    assert all(r["mesh"].faces.shape[0] > 0 for r in res)
+
+
+def test_generate_centerlines_z_is_terrain_plus_offset():
+    from terrain_engine.marking import generate_centerlines, CENTERLINE_LIFT_M, MARKING_OFFSET_M
+    from terrain_engine.pavement import DRAPE_OFFSET_M
+    epsg, origin = _frame()
+    res, _ = generate_centerlines([{"centerline": _LINE, "lanes": 2, "width": 7.0}],
+                                  epsg, origin, lambda lo, la: 50.0, densify_m=5.0)
+    zs = np.concatenate([r["mesh"].vertices[:, 2] for r in res])
+    assert np.allclose(zs, 50.0 + DRAPE_OFFSET_M + MARKING_OFFSET_M + CENTERLINE_LIFT_M)
+
+
+def test_generate_centerlines_isolates_failure():
+    """한 도로 드레이프 실패가 convert를 죽이지 않음(경고로 격리)."""
+    from terrain_engine import marking as m
+    epsg, origin = _frame()
+    def boom(lo, la):
+        raise RuntimeError("drape fail")
+    res, warns = m.generate_centerlines([{"centerline": _LINE, "lanes": 2}],
+                                        epsg, origin, boom, densify_m=5.0)
+    assert res == [] and len(warns) >= 1
