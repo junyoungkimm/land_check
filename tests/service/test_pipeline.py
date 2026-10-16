@@ -75,6 +75,24 @@ def test_run_job_returns_zero_counts_on_empty_region(tmp_path, monkeypatch):
     assert counts["n_parcels"] == 0
 
 
+def test_run_job_zip_includes_obj_material_sidecar(tmp_path, monkeypatch):
+    """obj는 mtllib material.mtl을 참조 — zip에 mtl이 있어야 다운로드 obj 색 안 빠짐."""
+    _inject_synthetic(monkeypatch, tmp_path)
+    out, _ = pipeline.run_job(
+        list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
+        str(tmp_path / "job"), str(tmp_path / "cache"))
+    z = zipfile.ZipFile(out)
+    names = z.namelist()
+    assert any(n.endswith("terrain.obj") for n in names)
+    assert any(n.endswith(".mtl") for n in names)           # 사이드카 누락 시 회색 obj
+    # obj가 참조하는 mtllib 파일명이 실제로 zip에 들어있어야 함
+    obj_name = [n for n in names if n.endswith("terrain.obj")][0]
+    mtllib = next((ln.split(maxsplit=1)[1].strip()
+                   for ln in z.read(obj_name).decode().splitlines()
+                   if ln.startswith("mtllib ")), None)
+    assert mtllib is not None and mtllib in names
+
+
 def test_run_job_fail_fast_outside_dem(tmp_path, monkeypatch):
     """DEM 밖 bbox → BBoxOutsideDemError 전파(조용한 빈 모델 금지)."""
     _inject_synthetic(monkeypatch, tmp_path)

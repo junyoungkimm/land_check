@@ -31,10 +31,14 @@ def run_job(bbox, options, key, work_dir, cache_dir):
         buildings=layers.get("buildings"), cadastre=layers.get("cadastre"),
         landcover=layers.get("landcover"), roads=layers.get("roads"))
     zip_path = os.path.join(work_dir, "result.zip")
+    # work_dir 산출물 전체를 담는다 — report.files엔 없는 obj 재질(material.mtl)·텍스처(png)
+    # 사이드카까지 포함해야 다운로드 obj 색이 유지된다(사이드카 누락 시 회색 obj). work_dir는
+    # 잡마다 고유(uuid)라 스테일 없음. members를 먼저 모아 아래서 생길 result.zip은 제외.
+    members = sorted(n for n in os.listdir(work_dir)
+                     if os.path.isfile(os.path.join(work_dir, n)))
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in report.files.values():
-            if path and os.path.exists(path):
-                z.write(path, arcname=os.path.basename(path))
+        for name in members:
+            z.write(os.path.join(work_dir, name), arcname=name)
     counts = {"n_buildings": report.n_buildings,
               "n_pavement_polys": report.n_pavement_polys,
               "n_parcels": report.n_parcels,
