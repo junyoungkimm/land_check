@@ -31,6 +31,7 @@ from terrain_engine import Options, convert
 from terrain_engine.pavement import CURB_LIFT_M
 from terrain_engine.sources.terrarium import fetch_terrarium
 from terrain_engine.sources.vworld_landcover import fetch_vworld_landcover
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)  # 계림동 금호타운 (~1km)
@@ -71,7 +72,7 @@ def main():
         print("VWORLD_KEY 환경변수 필요 — VWorld WFS landcover/sidewalk fetch에 사용")
         return 2
 
-    landcover = fetch_vworld_landcover(BBOX, key)   # road/parking/green
+    landcover = fetch_vworld_landcover(BBOX, key) + fetch_vworld_road_surface(BBOX, key)   # 주차/녹지 + 실측도로면
     sidewalk = fetch_vworld_sidewalk(BBOX, key)     # sidewalk
     road_rings = sum(len(it["rings"]) for it in landcover if it.get("class") == "road")
     sw_rings = sum(len(it["rings"]) for it in sidewalk)

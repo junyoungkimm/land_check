@@ -1,6 +1,6 @@
 """도심 결합 수용 테스트 — 실지역에서 지형+건물+지적+피복 전체 파이프라인.
 
-VWorld 국가건물(LT_C_SPBD) + 지적(LP_PA_CBND_BUBUN) + 피복(UPISUQ+지목 파생)
+VWorld 국가건물(LT_C_SPBD) + 지적(LP_PA_CBND_BUBUN) + 피복(UPISUQ 주차·녹지 + 실측 도로경계면 + 지목 파생)
 + terrarium 지형 → convert → 채색 매싱 모델 검증. API키: 환경변수 VWORLD_KEY.
 네트워크 필요(CI와 분리). bbox는 poc_landcover.py 검증 영역(북촌+삼청공원 ~1km).
 """
@@ -18,6 +18,7 @@ from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (
     derive_landcover_from_cadastre, fetch_vworld_landcover)
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 
 BBOX = (126.9790, 37.5770, 126.9900, 37.5860)  # 북촌+삼청공원 (~1km)
 KEY = os.environ.get("VWORLD_KEY")
@@ -33,6 +34,7 @@ def main():
     buildings = fetch_vworld_buildings(BBOX, KEY)
     cadastre = fetch_vworld_cadastre(BBOX, KEY)
     landcover = (fetch_vworld_landcover(BBOX, KEY)
+                 + fetch_vworld_road_surface(BBOX, KEY)
                  + derive_landcover_from_cadastre(cadastre))
     opt = Options(out_dir=out, grid=200,   # 도심 채색 권장 해상도(스펙 §1)
                   formats=("obj", "stl", "mesh_dxf", "contour_dxf",

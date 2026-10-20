@@ -1,6 +1,6 @@
 """피복(land cover) 설계 검증 PoC — 지형 메쉬 면 분류 방식 실증.
 
-북촌 확대 영역: 도로(UPISUQ151)·주차장(152)·공원(153) + 지적 지목(임야/하천→forest/water)
+북촌 확대 영역: 도로(실측 도로경계면 lt_c_n3a0010000)·주차장(UPISUQ152)·공원(153) + 지적 지목(임야/하천→forest/water)
 → ~5m 그리드 지형 → 삼각형 중심점 분류 → 채색 렌더 PNG + 클래스 통계.
 API키: 환경변수 VWORLD_KEY. 네트워크 필요(CI와 분리). 출력: poc/out_landcover/.
 """
@@ -20,6 +20,7 @@ from terrain_engine.source import load_dem
 from terrain_engine.project import pick_belt, project_to_local, project_xy
 from terrain_engine.mesh import build_mesh
 from terrain_engine.sources.terrarium import fetch_terrarium
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 
 KEY = os.environ.get("VWORLD_KEY")
 BBOX = (126.9790, 37.5770, 126.9900, 37.5860)  # 북촌+삼청공원 자락 (~970m x 1000m)
@@ -66,11 +67,13 @@ def main():
     # 1) 데이터 취득
     dem = fetch_terrarium(BBOX, f"{OUT}/lc_dem.tif")
     layers = {}
-    for cls, code in [("road", "LT_C_UPISUQ151"), ("parking", "LT_C_UPISUQ152"),
-                      ("green", "LT_C_UPISUQ153")]:
+    for cls, code in [("parking", "LT_C_UPISUQ152"), ("green", "LT_C_UPISUQ153")]:
         feats = fetch_layer(code, BBOX)
         layers[cls] = [r for f in feats for r in rings_of(f["geometry"])]
         print(f"{cls}: features={len(feats)} rings={len(layers[cls])}")
+    # 도로 면은 수치지형도 실측 도로경계면(lt_c_n3a0010000)에서 — 파이프라인과 동일(UPISUQ151 폐기)
+    layers["road"] = [r for it in fetch_vworld_road_surface(BBOX, KEY) for r in it["rings"]]
+    print(f"road: rings={len(layers['road'])}")
 
     # 지적 지목 → forest/water (지목은 jibun 끝 글자)
     cad = fetch_layer("LP_PA_CBND_BUBUN", BBOX)

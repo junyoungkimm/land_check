@@ -70,6 +70,7 @@ def main():
     from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
     from terrain_engine.sources.vworld_landcover import (
         derive_landcover_from_cadastre, fetch_vworld_landcover)
+    from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 
     bbox = (126.9790, 37.5770, 126.9900, 37.5860)   # 북촌+삼청공원 ~1km
     out = "poc/out_texture"
@@ -78,6 +79,7 @@ def main():
     buildings = fetch_vworld_buildings(bbox, key)
     cadastre = fetch_vworld_cadastre(bbox, key)
     landcover = (fetch_vworld_landcover(bbox, key)
+                 + fetch_vworld_road_surface(bbox, key)
                  + derive_landcover_from_cadastre(cadastre))
     # convert로 단색 obj를 만들되(피복 분류 재사용), 여기서는 mesh만 필요
     opt = Options(out_dir=out, grid=200, formats=("obj",))

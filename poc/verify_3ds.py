@@ -26,6 +26,7 @@ from terrain_engine import Options, convert  # noqa: E402
 from terrain_engine.sources.terrarium import fetch_terrarium  # noqa: E402
 from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings  # noqa: E402
 from terrain_engine.sources.vworld_landcover import fetch_vworld_landcover  # noqa: E402
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface  # noqa: E402
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk  # noqa: E402
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)  # 계림동 금호타운 (~1km)
@@ -99,7 +100,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     dem = fetch_terrarium(BBOX, f"{out}/dem.tif")
     buildings = fetch_vworld_buildings(BBOX, key)
-    landcover = fetch_vworld_landcover(BBOX, key) + fetch_vworld_sidewalk(BBOX, key)
+    landcover = (fetch_vworld_landcover(BBOX, key) + fetch_vworld_road_surface(BBOX, key)
+                 + fetch_vworld_sidewalk(BBOX, key))
 
     opt = Options(out_dir=out, grid=200, formats=("obj", "3ds"))
     r = convert(dem, BBOX, opt, buildings=buildings, landcover=landcover)

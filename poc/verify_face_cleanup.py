@@ -37,6 +37,7 @@ from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import fetch_vworld_landcover
 from terrain_engine.sources.vworld_road import fetch_vworld_road
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)  # 계림동 금호타운 (데모 기본)
@@ -110,7 +111,8 @@ def main():
     dem = fetch_terrarium(BBOX, f"{OUT}/dem.tif")
     buildings = fetch_vworld_buildings(BBOX, key)
     cadastre = fetch_vworld_cadastre(BBOX, key)
-    landcover = fetch_vworld_landcover(BBOX, key) + fetch_vworld_sidewalk(BBOX, key)
+    landcover = (fetch_vworld_landcover(BBOX, key) + fetch_vworld_road_surface(BBOX, key)
+                 + fetch_vworld_sidewalk(BBOX, key))
     roads = fetch_vworld_road(BBOX, key)
 
     # 병합 전 와인딩 전수 검사를 위해 클래스 그룹을 가로챈다(실 export 입력 그대로).

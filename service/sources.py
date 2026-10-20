@@ -13,6 +13,7 @@ from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (derive_landcover_from_cadastre,
                                                      fetch_vworld_landcover)
 from terrain_engine.sources.vworld_road import fetch_vworld_road
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 
@@ -21,6 +22,7 @@ def _fetch_layers(bbox, key, dem_path):
     fetch_terrarium(tuple(bbox), dem_path)
     cad = fetch_vworld_cadastre(bbox, key)
     landcover = (fetch_vworld_landcover(bbox, key)
+                 + fetch_vworld_road_surface(bbox, key)
                  + derive_landcover_from_cadastre(cad)
                  + fetch_vworld_sidewalk(bbox, key))
     return {

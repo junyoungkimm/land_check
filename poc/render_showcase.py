@@ -108,12 +108,13 @@ def fetch_and_convert():
     from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
     from terrain_engine.sources.vworld_landcover import (
         derive_landcover_from_cadastre, fetch_vworld_landcover)
+    from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
     from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
     print(f"계림동 소스 fetch 중… bbox={BBOX}")
     bld = fetch_vworld_buildings(BBOX, key)
     cad = fetch_vworld_cadastre(BBOX, key)
-    lc = fetch_vworld_landcover(BBOX, key)
+    lc = fetch_vworld_landcover(BBOX, key) + fetch_vworld_road_surface(BBOX, key)
     der = derive_landcover_from_cadastre(cad)
     sw = fetch_vworld_sidewalk(BBOX, key)
     print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복 {len(lc)}+{len(der)} · 인도 {len(sw)}")

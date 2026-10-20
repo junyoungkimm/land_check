@@ -1,7 +1,8 @@
-"""검증용 피복 소스 — VWorld 도시계획시설(UPISUQ) + 지적 지목 파생. 표준 landcover 형식.
+"""검증용 피복 소스 — VWorld 도시계획시설(UPISUQ) 주차·녹지 + 지적 지목 파생. 표준 landcover 형식.
 
 지적(vworld_cadastre)과 동일 API·동일 키·동일 페이징. API키는 인자 주입(하드코딩 금지).
 주의: UPISUQ15x는 "도시계획시설"이라 실제 현황과 다를 수 있음(스펙 §1 알려진 한계).
+도로 면은 여기서 다루지 않음 — 수치지형도 실측(vworld_road_surface)으로 분리.
 "지번 끝 글자=지목" 관행은 VWorld 특화 지식 → 엔진이 아닌 여기(sources/)에 위치.
 """
 import json
@@ -10,8 +11,7 @@ import urllib.request
 
 from . import _vworld
 
-LAYER_CODES = {"road": "LT_C_UPISUQ151", "parking": "LT_C_UPISUQ152",
-               "green": "LT_C_UPISUQ153"}
+LAYER_CODES = {"parking": "LT_C_UPISUQ152", "green": "LT_C_UPISUQ153"}
 JIMOK_MAP = {"임": "forest", "천": "water", "구": "water", "유": "water"}
 
 
@@ -33,8 +33,8 @@ def parse_vworld_landcover(features, cls):
     return [{"class": cls, "rings": rings}] if rings else []
 
 
-def fetch_vworld_landcover(bbox, api_key, max_pages=20):  # 도로 폴리곤 다수 지역 대비 — 지적(10)보다 여유
-    """bbox 피복(road/parking/green) fetch → 표준 형식. (네트워크, API키, 페이징)
+def fetch_vworld_landcover(bbox, api_key, max_pages=20):  # 주차·녹지 폴리곤 다수 지역 대비 — 지적(10)보다 여유
+    """bbox 피복(parking/green) fetch → 표준 형식. (네트워크, API키, 페이징)
 
     레이어가 해당 지역에 없으면(NOT_FOUND) 그 클래스만 조용히 비운다.
     """
