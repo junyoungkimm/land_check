@@ -20,46 +20,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
-import numpy as np
-import trimesh
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-
-from terrain_engine.export import BUILDING_COLOR
-from terrain_engine.landcover import CLASSES
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운 (deliverable.py와 동일)
 OUT = "poc/out_showcase"
 WEB = "web/public/showcase"
 PLAN_DXF = "poc/out_gyerim_v4/terrain_colorplan.dxf"   # 동일 bbox·동일 VWorld 소스(채색 면)
-
-CLS_COLOR = {
-    "ROAD": CLASSES["road"]["color"],
-    "SIDEWALK": CLASSES["sidewalk"]["color"],
-    "PARKING": CLASSES["parking"]["color"],
-    "GREEN": CLASSES["green"]["color"],
-    "WATER": CLASSES["water"]["color"],
-    "TERRAIN": CLASSES["ground"]["color"],
-}
-
-
-def _geom_color(name):
-    if name.startswith("BUILDING"):
-        return BUILDING_COLOR
-    return CLS_COLOR.get(name, "#cccccc")
-
-
-def _shade(tris, base_hex, ambient=0.6, diffuse=0.4, lightdir=(0.4, 0.5, 0.78)):
-    """면 법선·광원 램버트 셰이딩 → 면별 RGB. 지형 기복·건물 입체가 읽히게.
-    ambient 낮추면 그림자(벽면)가 짙어져 매싱 입체가 또렷해진다."""
-    base = np.array(mcolors.to_rgb(base_hex))
-    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    ln = np.linalg.norm(n, axis=1, keepdims=True)
-    n = np.divide(n, ln, out=np.zeros_like(n), where=ln > 0)
-    L = np.array(lightdir) / np.linalg.norm(lightdir)
-    lam = np.clip(np.abs(n @ L), 0, 1)
-    return base[None, :] * (ambient + diffuse * lam)[:, None]
 
 
 def _autocrop(path, bg=None, pad=14):
@@ -77,18 +43,6 @@ def _autocrop(path, bg=None, pad=14):
         im = im.crop((max(0, l - pad), max(0, t - pad),
                       min(im.width, r + pad), min(im.height, b + pad)))
         im.save(path)
-
-
-def _set_equal_3d(ax, v, z_pad=0.55, z_aspect=0.42):
-    xmin, ymin, zmin = v.min(0)
-    xmax, ymax, zmax = v.max(0)
-    xr, yr = xmax - xmin, ymax - ymin
-    r = max(xr, yr) / 2
-    cx, cy = (xmin + xmax) / 2, (ymin + ymax) / 2
-    ax.set_xlim(cx - r, cx + r)
-    ax.set_ylim(cy - r, cy + r)
-    ax.set_zlim(zmin, zmin + max(zmax - zmin, r * z_pad))
-    ax.set_box_aspect((1, 1, z_aspect))
 
 
 def fetch_and_convert():
@@ -130,26 +84,19 @@ def fetch_and_convert():
 
 
 def render_model_3d(obj_path, out_png, elev=27, azim=-57):
-    sc = trimesh.load(obj_path)
-    geoms = sc.geometry if isinstance(sc, trimesh.Scene) else {"MESH": sc}
-    fig = plt.figure(figsize=(14, 10))
-    ax = fig.add_subplot(111, projection="3d")
-    for name, g in geoms.items():
-        tris = g.vertices[g.faces]
-        if name.startswith("BUILDING"):
-            fc = _shade(tris, _geom_color(name), ambient=0.42, diffuse=0.58)
-        else:
-            fc = _shade(tris, _geom_color(name), ambient=0.62, diffuse=0.38)
-        ax.add_collection3d(Poly3DCollection(tris, facecolors=fc,
-                                             edgecolor="none", linewidths=0))
-    allv = np.vstack([g.vertices for g in geoms.values()])
-    _set_equal_3d(ax, allv)
-    ax.view_init(elev=elev, azim=azim)
-    ax.set_axis_off()
-    fig.savefig(out_png, dpi=140, bbox_inches="tight", transparent=True,
-                pad_inches=0.0)
-    plt.close(fig)
-    _autocrop(out_png)
+    """Blender 신뢰 렌더(얼룩 없음) — poc/render_showcase_3d.py 를 subprocess 로 호출.
+
+    구 trimesh.load + matplotlib 경로는 드레이프 n-gon 을 슬리버로 fan 분할 + 깊이버퍼
+    없는 per-face 셰이딩 → 바닥 소금후추 얼룩(렌더 전용 아티팩트, 지오메트리 무결).
+    Blender 는 n-gon 견고 테셀 + 실제 z-buffer → 깨끗. 투명 배경 + 오블리크 매싱.
+    """
+    import subprocess
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "render_showcase_3d.py")
+    blender = os.environ.get("BLENDER", "blender")
+    subprocess.run([blender, "-b", "-P", script, "--",
+                    obj_path, out_png, str(elev), str(azim)], check=True)
+    _autocrop(out_png)                       # 투명 여백 트림(알파 bbox)
     print(f"  {out_png}")
 
 
