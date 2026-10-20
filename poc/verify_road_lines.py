@@ -12,6 +12,7 @@ from terrain_engine import Options, convert
 from terrain_engine.sources.terrarium import fetch_terrarium
 from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_landcover import fetch_vworld_landcover
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 from terrain_engine.sources.vworld_road import fetch_vworld_road
 
@@ -33,7 +34,8 @@ def run(idx, name, bbox, auto):
     os.makedirs(out, exist_ok=True)
     dem = fetch_terrarium(bbox, f"{out}/dem.tif")
     bld = fetch_vworld_buildings(bbox, key)
-    lc = fetch_vworld_landcover(bbox, key) + fetch_vworld_sidewalk(bbox, key)
+    lc = (fetch_vworld_landcover(bbox, key) + fetch_vworld_road_surface(bbox, key)
+          + fetch_vworld_sidewalk(bbox, key))
     roads = fetch_vworld_road(bbox, key)
     opt = (Options(out_dir=out, grid=200, formats=("obj", "siteplan_dxf"), auto_terrain=True)
            if auto else

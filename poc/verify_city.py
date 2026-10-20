@@ -18,6 +18,7 @@ from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (
     derive_landcover_from_cadastre, fetch_vworld_landcover)
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 
 BBOX = (126.9790, 37.5770, 126.9900, 37.5860)  # 북촌+삼청공원 (~1km)
 KEY = os.environ.get("VWORLD_KEY")
@@ -33,6 +34,7 @@ def main():
     buildings = fetch_vworld_buildings(BBOX, KEY)
     cadastre = fetch_vworld_cadastre(BBOX, KEY)
     landcover = (fetch_vworld_landcover(BBOX, KEY)
+                 + fetch_vworld_road_surface(BBOX, KEY)
                  + derive_landcover_from_cadastre(cadastre))
     opt = Options(out_dir=out, grid=200,   # 도심 채색 권장 해상도(스펙 §1)
                   formats=("obj", "stl", "mesh_dxf", "contour_dxf",

@@ -19,6 +19,7 @@ from terrain_engine.sources.vworld_buildings import fetch_vworld_buildings
 from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (derive_landcover_from_cadastre,
                                                      fetch_vworld_landcover)
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운
@@ -32,7 +33,7 @@ def main():
 
     bld = fetch_vworld_buildings(BBOX, key)
     cad = fetch_vworld_cadastre(BBOX, key)
-    lc = fetch_vworld_landcover(BBOX, key)
+    lc = fetch_vworld_landcover(BBOX, key) + fetch_vworld_road_surface(BBOX, key)
     der = derive_landcover_from_cadastre(cad)
     sw = fetch_vworld_sidewalk(BBOX, key)
 
