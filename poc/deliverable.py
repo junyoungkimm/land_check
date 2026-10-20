@@ -24,6 +24,7 @@ from terrain_engine.sources.vworld_cadastre import fetch_vworld_cadastre
 from terrain_engine.sources.vworld_landcover import (derive_landcover_from_cadastre,
                                                      fetch_vworld_landcover)
 from terrain_engine.sources.vworld_road import fetch_vworld_road
+from terrain_engine.sources.vworld_road_surface import fetch_vworld_road_surface
 from terrain_engine.sources.vworld_sidewalk import fetch_vworld_sidewalk
 
 BBOX = (126.9155, 35.1589, 126.9265, 35.1679)   # 계림동 금호타운 (약 1km)
@@ -86,8 +87,9 @@ def main():
     der = derive_landcover_from_cadastre(cad)
     sw = fetch_vworld_sidewalk(bbox, key)
     roads = fetch_vworld_road(bbox, key)
+    rs = fetch_vworld_road_surface(bbox, key)
     print(f"  건물 {len(bld)} · 지적 {len(cad)} · 피복묶음 {len(lc)}+{len(der)} · "
-          f"인도묶음 {len(sw)} · 도로중심선 {len(roads)}")
+          f"실측도로면 {len(rs)} · 인도묶음 {len(sw)} · 도로중심선 {len(roads)}")
 
     os.makedirs(out, exist_ok=True)
     dem = fetch_terrarium(bbox, f"{out}/dem.tif")
@@ -96,7 +98,7 @@ def main():
     opt = Options(out_dir=out, grid=200, formats=fmts, flat_slabs=True)
     print(f"convert(flat_slabs=True) formats={fmts} …")
     r = convert(dem, bbox, opt, buildings=bld, cadastre=cad,
-                landcover=lc + der + sw, roads=roads)
+                landcover=lc + rs + der + sw, roads=roads)
 
     with open(f"{out}/LAYERS.txt", "w") as f:
         f.write(LAYERS_TXT.format(site=name))

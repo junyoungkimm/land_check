@@ -345,3 +345,10 @@ def test_fetch_vworld_road_surface_empty(monkeypatch):
                         lambda *a, **k: [])
     assert vworld_road_surface.fetch_vworld_road_surface(
         (126.9, 37.5, 127.0, 37.6), "KEY") == []
+
+
+def test_landcover_layer_codes_excludes_road():
+    """도로 면은 수치지형도 실측(vworld_road_surface)으로 분리 — upisuq 피복엔 road 없음."""
+    from terrain_engine.sources.vworld_landcover import LAYER_CODES
+    assert "road" not in LAYER_CODES
+    assert set(LAYER_CODES) == {"parking", "green"}
