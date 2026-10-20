@@ -1,6 +1,6 @@
 """도심 결합 수용 테스트 — 실지역에서 지형+건물+지적+피복 전체 파이프라인.
 
-VWorld 국가건물(LT_C_SPBD) + 지적(LP_PA_CBND_BUBUN) + 피복(UPISUQ+지목 파생)
+VWorld 국가건물(LT_C_SPBD) + 지적(LP_PA_CBND_BUBUN) + 피복(UPISUQ 주차·녹지 + 실측 도로경계면 + 지목 파생)
 + terrarium 지형 → convert → 채색 매싱 모델 검증. API키: 환경변수 VWORLD_KEY.
 네트워크 필요(CI와 분리). bbox는 poc_landcover.py 검증 영역(북촌+삼청공원 ~1km).
 """
