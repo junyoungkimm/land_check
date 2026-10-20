@@ -306,3 +306,42 @@ def test_derive_landcover_from_cadastre():
     assert len(by["forest"]) == 1                  # 임
     assert len(by["water"]) == 2                   # 천 + 구
     assert by["forest"][0][0] == (126.98, 37.55)
+
+
+from terrain_engine.sources import vworld_road_surface
+
+
+def test_fetch_vworld_road_surface_wraps_wfs_as_road(monkeypatch):
+    """WFS 실측 도로경계면 features → road 클래스 landcover(파서 재사용). Point 제외."""
+    fake = [
+        {"geometry": {"type": "Polygon",
+                      "coordinates": [[[126.98, 37.55], [126.981, 37.55],
+                                       [126.981, 37.551], [126.98, 37.55]]]}},
+        {"geometry": {"type": "MultiPolygon",
+                      "coordinates": [[[[126.99, 37.56], [126.991, 37.56],
+                                        [126.991, 37.561], [126.99, 37.56]]]]}},
+        {"geometry": {"type": "Point", "coordinates": [126.98, 37.55]}},  # 폴리곤 아님 → 제외
+    ]
+    captured = {}
+
+    def fake_wfs(bbox, api_key, layer, max_depth=5):
+        captured["layer"] = layer
+        captured["bbox"] = bbox
+        return fake
+
+    monkeypatch.setattr("terrain_engine.sources._vworld.wfs_features", fake_wfs)
+    lc = vworld_road_surface.fetch_vworld_road_surface(
+        (126.9, 37.5, 127.0, 37.6), "KEY")
+    assert len(lc) == 1 and lc[0]["class"] == "road"
+    assert len(lc[0]["rings"]) == 2                 # Polygon 1 + MultiPolygon 파트 1
+    assert lc[0]["rings"][0][0] == (126.98, 37.55)
+    assert captured["layer"] == "lt_c_n3a0010000"   # 올바른 레이어 전달(arg 순서/레이어 가드)
+    assert captured["bbox"] == (126.9, 37.5, 127.0, 37.6)
+
+
+def test_fetch_vworld_road_surface_empty(monkeypatch):
+    """빈 지역(레이어 없음) → 빈 리스트."""
+    monkeypatch.setattr("terrain_engine.sources._vworld.wfs_features",
+                        lambda *a, **k: [])
+    assert vworld_road_surface.fetch_vworld_road_surface(
+        (126.9, 37.5, 127.0, 37.6), "KEY") == []
