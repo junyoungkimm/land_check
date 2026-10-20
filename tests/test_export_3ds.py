@@ -90,6 +90,23 @@ def test_3ds_pavement_material_color(tmp_path):
     assert materials["ROAD"] == export_mod._hex_rgb(CLASSES["road"]["color"])
 
 
+def test_3ds_flat_mode_colors_building_and_terrain(tmp_path):
+    """flat_slabs(face_classes=None + pavements): 건물=웜화이트·바닥=ground색 재질.
+
+    색은 '무엇이냐(건물·바닥)'로 정해져야 하므로 모양(flat/drape) 무관. 포장면이 있는
+    flat 모드도 건물·바닥을 무색 회색으로 두지 않고 drape와 동일 색 규칙을 따른다.
+    """
+    from terrain_engine.landcover import CLASSES
+    p = str(tmp_path / "t.3ds")
+    mesh = _quad_mesh()
+    buildings = [{"mesh": _quad_mesh(z=5.0), "assumed": False}]
+    pavements = [{"class": "road", "mesh": _quad_mesh(z=0.1)}]
+    export_mod._export_3ds(mesh, buildings, p, face_classes=None, pavements=pavements)
+    _objects, materials = _read_3ds(p)
+    assert materials["BUILDING"] == export_mod._hex_rgb(export_mod.BUILDING_COLOR)
+    assert materials["TERRAIN"] == export_mod._hex_rgb(CLASSES["ground"]["color"])
+
+
 def test_3ds_coordinates_are_meters(tmp_path):
     """좌표는 입력 미터 그대로(스케일 1.0) — skp 인치 스케일과 대비."""
     p = str(tmp_path / "t.3ds")

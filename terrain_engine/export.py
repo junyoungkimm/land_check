@@ -46,8 +46,14 @@ def _class_groups(mesh, buildings, face_classes=None, pavements=None):
     buildings = buildings or []
     pavements = pavements or []
     groups = []
+    # 색 규칙은 '무엇이냐(건물·바닥·도로)'로 정해진다 — 모양(flat/drape) 무관. 포장면이나
+    # 채색지형이 있으면 바닥·건물도 각자 색을 받아 drape와 통일한다(정합성). 둘 다 없는
+    # 진짜 plain(지형만)만 무색 유지(하위호환: 3ds plain=재질 없음).
+    colored = face_classes is not None or bool(pavements)
     if face_classes is None:
-        groups.append(("TERRAIN", mesh, None))
+        from .landcover import CLASSES                 # 지역 import
+        terrain_rgb = _hex_rgb(CLASSES["ground"]["color"]) if colored else None
+        groups.append(("TERRAIN", mesh, terrain_rgb))
     else:
         from .landcover import CLASSES, split_by_class  # 지역 import — 채색 모드에서만
         for cls, sub in split_by_class(mesh, face_classes).items():
@@ -58,7 +64,7 @@ def _class_groups(mesh, buildings, face_classes=None, pavements=None):
     if buildings:
         bmesh = trimesh.util.concatenate([b["mesh"] for b in buildings])
         groups.append(("BUILDING", bmesh,
-                       _hex_rgb(BUILDING_COLOR) if face_classes is not None else None))
+                       _hex_rgb(BUILDING_COLOR) if colored else None))
     return groups
 
 
