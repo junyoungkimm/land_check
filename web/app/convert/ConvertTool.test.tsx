@@ -94,7 +94,7 @@ describe("ConvertTool 상태 머신", () => {
 
   it("헤더에 홈(/) 복귀 링크가 있다", () => {
     render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
-    expect(screen.getByRole("link", { name: "land_check" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "dothe 홈" })).toHaveAttribute("href", "/");
   });
 
   it("빈 상태 안내 힌트는 영역이 없을 때만 표시", async () => {
