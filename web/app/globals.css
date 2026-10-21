@@ -158,3 +158,16 @@
 }
 /* 라이트 전용 — 테마 토글 없음. .dark 토큰 세트는 현재 비활성(향후 다크 도입 시 사용).
    배경/본문색은 매핑된 --background(=paper)/--foreground(=ink) 토큰으로 일원화. */
+
+/* 변환 로더 — 땅 파는 두더지(DiggingMole). 뒤 레이어(mole-full)만 상하 bob, 앞 레이어(dirt) 고정. */
+@keyframes mole-dig {
+  0%, 100% { transform: translateY(4%); }
+  50% { transform: translateY(-10%); }
+}
+.mole-dig__body {
+  animation: mole-dig 2.5s ease-in-out infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mole-dig__body { animation: none; transform: none; }
+}
