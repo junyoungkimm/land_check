@@ -1,6 +1,7 @@
 "use client";
 
 import type { JobState } from "@/lib/useJob";
+import { DiggingMole } from "./DiggingMole";
 
 type Props = {
   state: JobState;
@@ -14,17 +15,9 @@ export function ProgressPanel({ state, onDownload, onReset }: Props) {
   return (
     <aside className="flex h-full w-full flex-col gap-4 border-l border-line bg-paper p-6">
       {inProgress && (
-        <div className="space-y-2" role="status" aria-live="polite">
+        <div className="space-y-4" role="status" aria-live="polite">
           <h2 className="text-sm font-semibold">변환 중…</h2>
-          <p className="text-sm text-ink/70">
-            {state.status === "running"
-              ? "소스를 수집하고 모델을 만드는 중입니다."
-              : "작업을 준비하는 중입니다."}{" "}
-            잠시만 기다려 주세요.
-          </p>
-          <div className="h-1 w-full overflow-hidden rounded bg-line">
-            <div className="h-full w-1/3 animate-pulse rounded bg-accent" />
-          </div>
+          <DiggingMole />
         </div>
       )}
 
