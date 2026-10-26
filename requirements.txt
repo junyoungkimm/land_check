@@ -19,5 +19,6 @@ uvicorn==0.39.0     # service ASGI 서버
 pydantic==2.13.5    # fastapi 검증(명시 핀)
 starlette==0.49.3   # fastapi 의존(명시 핀)
 httpx==0.28.1       # service 테스트(TestClient)
+pytest==8.4.2       # 테스트 실행
 boto3==1.42.97      # S3 호환 오브젝트 스토리지 클라이언트(S4) — 실제 해결된 버전으로 핀
 moto==5.1.22        # 테스트 전용: S3 목 — 실제 해결된 버전으로 핀
