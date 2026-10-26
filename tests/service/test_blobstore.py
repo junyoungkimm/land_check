@@ -1,5 +1,8 @@
 import os
-from service.blobstore import FilesystemBlobStore
+import pytest
+import boto3
+from moto import mock_aws
+from service.blobstore import FilesystemBlobStore, S3BlobStore, BlobStore
 
 
 def test_put_get_bytes_roundtrip(tmp_path):
@@ -26,12 +29,6 @@ def test_overwrite_is_atomic_and_last_wins(tmp_path):
     store.put_bytes("k", b"v1")
     store.put_bytes("k", b"v2")
     assert store.get_bytes("k") == b"v2"
-
-
-import pytest
-import boto3
-from moto import mock_aws
-from service.blobstore import S3BlobStore, BlobStore
 
 
 def _make_bucket_and_store():
@@ -65,12 +62,11 @@ def test_s3_missing_key_raises_filenotfound(tmp_path):
 
 
 def test_filesystem_missing_key_raises_filenotfound(tmp_path):
-    from service.blobstore import FilesystemBlobStore
     store = FilesystemBlobStore(str(tmp_path))
     with pytest.raises(FileNotFoundError):
         store.get_bytes("nope")
 
 
 def test_both_impls_satisfy_blobstore_protocol(tmp_path):
-    from service.blobstore import FilesystemBlobStore
     assert isinstance(FilesystemBlobStore(str(tmp_path)), BlobStore)
+    assert isinstance(S3BlobStore("b"), BlobStore)
