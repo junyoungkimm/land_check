@@ -1,20 +1,23 @@
-numpy
-scipy
-pyproj
-trimesh
-ezdxf
-rasterio
-Pillow
-matplotlib
-shapely
-mapbox_earcut
-pytest>=7
-openskp  # 선택: skp 내보내기(formats에 "skp") 사용 시에만 필요
-pyshp    # 선택: NGII 보도 SHP 로드(sources.ngii_sidewalk.load_ngii_sidewalk) 사용 시에만 필요
+numpy==2.0.2
+scipy==1.13.1
+pyproj==3.6.1
+trimesh==4.12.2
+ezdxf==1.4.2
+Pillow==11.3.0
+matplotlib==3.9.4
+shapely==2.0.7
+mapbox_earcut==2.0.0
+rasterio==1.4.3
+openskp==1.1.0  # 선택: skp 내보내기(formats에 "skp") 사용 시에만 필요
+pyshp==3.1.6    # 선택: NGII 보도 SHP 로드 사용 시에만 필요
 
 # fbx 내보내기(formats에 "fbx")는 외부 도구 Blender 필요 —
-# brew install --cask blender 또는 BLENDER_PATH 환경변수
+# 컨테이너는 apt blender + python3-numpy(둘 다 필수). 로컬은 BLENDER_PATH.
 
-fastapi    # 선택: 변환 백엔드 서비스(service/) — 라이브러리 사용엔 불필요
-uvicorn    # 선택: service ASGI 서버
-httpx      # 선택: service 테스트(TestClient)
+fastapi==0.128.8    # 변환 백엔드 서비스(service/)
+uvicorn==0.39.0     # service ASGI 서버
+pydantic==2.13.5    # fastapi 검증(명시 핀)
+starlette==0.49.3   # fastapi 의존(명시 핀)
+httpx==0.28.1       # service 테스트(TestClient)
+boto3==1.42.97      # S3 호환 오브젝트 스토리지 클라이언트(S4) — 실제 해결된 버전으로 핀
+moto==5.1.22        # 테스트 전용: S3 목 — 실제 해결된 버전으로 핀
