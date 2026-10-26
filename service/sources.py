@@ -33,21 +33,24 @@ def _fetch_layers(bbox, key, dem_path):
     }
 
 
-def fetch_all(bbox, key, cache_dir):
-    """소스 캐시 경유 전 레이어 fetch → {buildings,cadastre,landcover,roads,dem_path}."""
-    sdir = os.path.join(cache_dir, cache.source_key(bbox))
-    meta_path = os.path.join(sdir, "layers.json")
-    dem_path = os.path.join(sdir, "dem.tif")
-    if os.path.exists(meta_path) and os.path.exists(dem_path):
-        with open(meta_path) as f:                     # 캐시 히트(meta=커밋 마커)
-            layers = json.load(f)
+def fetch_all(bbox, key, store, stage_dir):
+    """소스 캐시(blob store) 경유 전 레이어 fetch → {buildings,cadastre,landcover,roads,dem_path}.
+
+    DEM(tif)은 rasterio가 경로로 읽으므로 stage_dir에 로컬 스테이징한다.
+    """
+    skey = cache.source_key(bbox)
+    meta_key = f"sources/{skey}/layers.json"
+    dem_key = f"sources/{skey}/dem.tif"
+    os.makedirs(stage_dir, exist_ok=True)
+    local_dem = os.path.join(stage_dir, "dem.tif")
+
+    if store.exists(meta_key) and store.exists(dem_key):     # 캐시 히트
+        layers = json.loads(store.get_bytes(meta_key))
+        store.get_to_file(dem_key, local_dem)
     else:
-        os.makedirs(sdir, exist_ok=True)
-        layers = _fetch_layers(bbox, key, dem_path)    # dem.tif 먼저 기록
-        tmp = meta_path + ".tmp"                        # 원자적 커밋: meta 존재 ⇒ 완전
-        with open(tmp, "w") as f:
-            json.dump(layers, f)
-        os.replace(tmp, meta_path)
+        layers = _fetch_layers(bbox, key, local_dem)         # local_dem 기록
+        store.put_file(dem_key, local_dem)                   # DEM 먼저
+        store.put_bytes(meta_key, json.dumps(layers).encode())  # meta=커밋 마커
     layers = dict(layers)
-    layers["dem_path"] = dem_path
+    layers["dem_path"] = local_dem
     return layers
