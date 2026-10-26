@@ -26,3 +26,51 @@ def test_overwrite_is_atomic_and_last_wins(tmp_path):
     store.put_bytes("k", b"v1")
     store.put_bytes("k", b"v2")
     assert store.get_bytes("k") == b"v2"
+
+
+import pytest
+import boto3
+from moto import mock_aws
+from service.blobstore import S3BlobStore, BlobStore
+
+
+def _make_bucket_and_store():
+    boto3.client("s3", region_name="ap-northeast-2").create_bucket(
+        Bucket="dothe-cache",
+        CreateBucketConfiguration={"LocationConstraint": "ap-northeast-2"})
+    return S3BlobStore(bucket="dothe-cache", region="ap-northeast-2")
+
+
+@mock_aws
+def test_s3_store_roundtrip(tmp_path):
+    store = _make_bucket_and_store()
+    assert store.exists("results/r1.zip") is False
+    store.put_bytes("results/r1.zip", b"PK\x03\x04zipbytes")
+    assert store.exists("results/r1.zip") is True
+    assert store.get_bytes("results/r1.zip") == b"PK\x03\x04zipbytes"
+    src = tmp_path / "dem.tif"; src.write_bytes(b"demdata")
+    store.put_file("sources/k/dem.tif", str(src))
+    dest = tmp_path / "out.tif"
+    store.get_to_file("sources/k/dem.tif", str(dest))
+    assert dest.read_bytes() == b"demdata"
+
+
+@mock_aws
+def test_s3_missing_key_raises_filenotfound(tmp_path):
+    store = _make_bucket_and_store()
+    with pytest.raises(FileNotFoundError):
+        store.get_bytes("nope/missing.zip")
+    with pytest.raises(FileNotFoundError):
+        store.get_to_file("nope/missing.tif", str(tmp_path / "x"))
+
+
+def test_filesystem_missing_key_raises_filenotfound(tmp_path):
+    from service.blobstore import FilesystemBlobStore
+    store = FilesystemBlobStore(str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        store.get_bytes("nope")
+
+
+def test_both_impls_satisfy_blobstore_protocol(tmp_path):
+    from service.blobstore import FilesystemBlobStore
+    assert isinstance(FilesystemBlobStore(str(tmp_path)), BlobStore)

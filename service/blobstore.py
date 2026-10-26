@@ -6,6 +6,23 @@ rasterio가 경로로 읽는 DEM은 호출자가 get_to_file로 로컬 스테이
 """
 import os
 import shutil
+import boto3
+import botocore.exceptions
+from typing import Protocol, runtime_checkable
+
+
+@runtime_checkable
+class BlobStore(Protocol):
+    """소스·결과 캐시 저장소 계약. 구현=FilesystemBlobStore(로컬)·S3BlobStore(S3 호환).
+
+    get_bytes/get_to_file는 없는 key에 FileNotFoundError를 올린다(양 구현 공통).
+    호출자는 exists()로 가드하는 것이 권장(계획 T5/T6).
+    """
+    def exists(self, key: str) -> bool: ...
+    def get_bytes(self, key: str) -> bytes: ...
+    def put_bytes(self, key: str, data: bytes) -> None: ...
+    def get_to_file(self, key: str, dest_path: str) -> None: ...
+    def put_file(self, key: str, src_path: str) -> None: ...
 
 
 class FilesystemBlobStore:
@@ -43,3 +60,52 @@ class FilesystemBlobStore:
         tmp = p + ".tmp"
         shutil.copyfile(src_path, tmp)
         os.replace(tmp, p)
+
+
+_S3_MISSING = ("404", "NoSuchKey", "NotFound")
+
+
+class S3BlobStore:
+    """S3 호환 오브젝트 스토리지(AWS S3·NCP Object Storage·MinIO). endpoint_url로 전환.
+
+    get_bytes/get_to_file는 없는 key에 FileNotFoundError(FilesystemBlobStore와 동일).
+    """
+
+    def __init__(self, bucket, region=None, endpoint_url=None,
+                 access_key=None, secret_key=None):
+        self.bucket = bucket
+        self.client = boto3.client(
+            "s3", region_name=region, endpoint_url=endpoint_url,
+            aws_access_key_id=access_key, aws_secret_access_key=secret_key)
+
+    def exists(self, key):
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+            return True
+        except botocore.exceptions.ClientError as e:
+            if e.response["Error"]["Code"] in _S3_MISSING:
+                return False
+            raise
+
+    def get_bytes(self, key):
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except botocore.exceptions.ClientError as e:
+            if e.response["Error"]["Code"] in _S3_MISSING:
+                raise FileNotFoundError(key) from e
+            raise
+
+    def put_bytes(self, key, data):
+        self.client.put_object(Bucket=self.bucket, Key=key, Body=data)
+
+    def get_to_file(self, key, dest_path):
+        os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
+        try:
+            self.client.download_file(self.bucket, key, dest_path)
+        except botocore.exceptions.ClientError as e:
+            if e.response["Error"]["Code"] in _S3_MISSING:
+                raise FileNotFoundError(key) from e
+            raise
+
+    def put_file(self, key, src_path):
+        self.client.upload_file(src_path, self.bucket, key)
