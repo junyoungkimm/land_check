@@ -2,7 +2,7 @@ import os
 import pytest
 import boto3
 from moto import mock_aws
-from service.blobstore import FilesystemBlobStore, S3BlobStore, BlobStore
+from service.blobstore import FilesystemBlobStore, S3BlobStore, BlobStore, make_blobstore
 
 
 def test_put_get_bytes_roundtrip(tmp_path):
@@ -70,3 +70,16 @@ def test_filesystem_missing_key_raises_filenotfound(tmp_path):
 def test_both_impls_satisfy_blobstore_protocol(tmp_path):
     assert isinstance(FilesystemBlobStore(str(tmp_path)), BlobStore)
     assert isinstance(S3BlobStore("b"), BlobStore)
+
+
+def test_factory_defaults_to_filesystem(tmp_path, monkeypatch):
+    monkeypatch.delenv("S3_BUCKET", raising=False)
+    store = make_blobstore(local_root=str(tmp_path))
+    assert isinstance(store, FilesystemBlobStore)
+
+
+def test_factory_uses_s3_when_bucket_set(monkeypatch):
+    monkeypatch.setenv("S3_BUCKET", "dothe-cache")
+    monkeypatch.setenv("S3_REGION", "ap-northeast-2")
+    store = make_blobstore(local_root="/unused")
+    assert isinstance(store, S3BlobStore)

@@ -109,3 +109,16 @@ class S3BlobStore:
 
     def put_file(self, key, src_path):
         self.client.upload_file(src_path, self.bucket, key)
+
+
+def make_blobstore(local_root):
+    """S3_BUCKET env 있으면 S3BlobStore, 없으면 로컬 FilesystemBlobStore(local_root)."""
+    bucket = os.environ.get("S3_BUCKET")
+    if bucket:
+        return S3BlobStore(
+            bucket=bucket,
+            region=os.environ.get("S3_REGION"),
+            endpoint_url=os.environ.get("S3_ENDPOINT"),
+            access_key=os.environ.get("S3_ACCESS_KEY"),
+            secret_key=os.environ.get("S3_SECRET_KEY"))
+    return FilesystemBlobStore(local_root)
