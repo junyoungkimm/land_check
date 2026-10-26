@@ -9,14 +9,14 @@ from . import sources
 from terrain_engine import Options, convert
 
 
-def run_job(bbox, options, key, work_dir, cache_dir):
-    """fetch→convert→zip. -> (zip 경로, counts). 실패 시 예외 그대로 raise(fail-fast).
+def run_job(bbox, options, key, work_dir, store):
+    """fetch(store 캐시)→convert→zip. -> (zip 경로, counts). 실패 시 예외 raise.
 
-    counts = {n_buildings, n_pavement_polys, n_parcels} — 빈 영역 가드 근거(ProcessPool
-    경계를 넘어야 하니 Report 대신 picklable dict로 반환). 캐시 재사용 위해 jobs가 영속화.
+    work_dir=잡별 로컬 작업/스테이징 디렉터리(uuid). zip은 로컬에 쓰고 호출자(jobs)가
+    store로 영속화한다. counts=빈영역 가드 근거(picklable dict).
     """
     os.makedirs(work_dir, exist_ok=True)
-    layers = sources.fetch_all(bbox, key, cache_dir)
+    layers = sources.fetch_all(bbox, key, store, work_dir)   # DEM이 work_dir에 스테이징
     opt = Options(
         out_dir=work_dir,
         grid=int(options.get("grid", 200)),
@@ -34,8 +34,10 @@ def run_job(bbox, options, key, work_dir, cache_dir):
     # work_dir 산출물 전체를 담는다 — report.files엔 없는 obj 재질(material.mtl)·텍스처(png)
     # 사이드카까지 포함해야 다운로드 obj 색이 유지된다(사이드카 누락 시 회색 obj). work_dir는
     # 잡마다 고유(uuid)라 스테일 없음. members를 먼저 모아 아래서 생길 result.zip은 제외.
+    # dem.tif는 소스 스테이징물(산출 아님)이므로 제외 — 이제 work_dir에 스테이징된다.
     members = sorted(n for n in os.listdir(work_dir)
-                     if os.path.isfile(os.path.join(work_dir, n)))
+                     if os.path.isfile(os.path.join(work_dir, n)) and n != "result.zip"
+                     and n != "dem.tif")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for name in members:
             z.write(os.path.join(work_dir, name), arcname=name)

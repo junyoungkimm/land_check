@@ -8,15 +8,18 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
+from .blobstore import make_blobstore
 from .jobs import JobManager
 from .models import JobRequest, JobStatus, is_empty_result
 
 
-def create_app(base_dir=None, key=None, max_workers=None, executor=None):
+def create_app(base_dir=None, key=None, max_workers=None, executor=None, store=None):
     base_dir = base_dir or os.environ.get("SERVICE_DIR", "/tmp/land_check_service")
     key = key if key is not None else os.environ.get("VWORLD_KEY", "")
+    store = store if store is not None else make_blobstore(os.path.join(base_dir, "cache"))
     app = FastAPI(title="land_check conversion API")
-    mgr = JobManager(base_dir=base_dir, key=key, max_workers=max_workers, executor=executor)
+    mgr = JobManager(base_dir=base_dir, key=key, store=store,
+                     max_workers=max_workers, executor=executor)
     app.state.mgr = mgr
 
     @app.post("/jobs", status_code=202)
