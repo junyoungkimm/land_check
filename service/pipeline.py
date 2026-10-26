@@ -16,7 +16,9 @@ def run_job(bbox, options, key, work_dir, store):
     store로 영속화한다. counts=빈영역 가드 근거(picklable dict).
     """
     os.makedirs(work_dir, exist_ok=True)
-    layers = sources.fetch_all(bbox, key, store, work_dir)   # DEM이 work_dir에 스테이징
+    # DEM은 _src 하위 디렉터리에 스테이징 — 엔진 산출물(work_dir 최상위 파일)과 분리되어
+    # 아래 zip의 os.path.isfile 필터가 디렉터리 _src를 자연히 제외한다(파일명 결합 없음).
+    layers = sources.fetch_all(bbox, key, store, os.path.join(work_dir, "_src"))
     opt = Options(
         out_dir=work_dir,
         grid=int(options.get("grid", 200)),
@@ -34,10 +36,9 @@ def run_job(bbox, options, key, work_dir, store):
     # work_dir 산출물 전체를 담는다 — report.files엔 없는 obj 재질(material.mtl)·텍스처(png)
     # 사이드카까지 포함해야 다운로드 obj 색이 유지된다(사이드카 누락 시 회색 obj). work_dir는
     # 잡마다 고유(uuid)라 스테일 없음. members를 먼저 모아 아래서 생길 result.zip은 제외.
-    # dem.tif는 소스 스테이징물(산출 아님)이므로 제외 — 이제 work_dir에 스테이징된다.
+    # DEM은 _src/ 하위 디렉터리에 스테이징되므로 os.path.isfile 필터가 자연히 제외한다.
     members = sorted(n for n in os.listdir(work_dir)
-                     if os.path.isfile(os.path.join(work_dir, n)) and n != "result.zip"
-                     and n != "dem.tif")
+                     if os.path.isfile(os.path.join(work_dir, n)) and n != "result.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for name in members:
             z.write(os.path.join(work_dir, name), arcname=name)

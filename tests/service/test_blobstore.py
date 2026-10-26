@@ -1,4 +1,5 @@
 import os
+import pickle
 import pytest
 import boto3
 from moto import mock_aws
@@ -83,3 +84,11 @@ def test_factory_uses_s3_when_bucket_set(monkeypatch):
     monkeypatch.setenv("S3_REGION", "ap-northeast-2")
     store = make_blobstore(local_root="/unused")
     assert isinstance(store, S3BlobStore)
+
+
+def test_s3_store_survives_pickle_roundtrip():
+    store = S3BlobStore("b", region="ap-northeast-2")
+    restored = pickle.loads(pickle.dumps(store))
+    assert isinstance(restored, S3BlobStore)
+    assert restored.bucket == "b"
+    assert restored.client is not None      # 언피클 시 client 재생성됨

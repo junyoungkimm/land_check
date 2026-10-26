@@ -74,9 +74,19 @@ class S3BlobStore:
     def __init__(self, bucket, region=None, endpoint_url=None,
                  access_key=None, secret_key=None):
         self.bucket = bucket
-        self.client = boto3.client(
-            "s3", region_name=region, endpoint_url=endpoint_url,
+        self._client_kwargs = dict(
+            region_name=region, endpoint_url=endpoint_url,
             aws_access_key_id=access_key, aws_secret_access_key=secret_key)
+        self.client = boto3.client("s3", **self._client_kwargs)
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state["client"] = None          # boto3 client는 pickle 불가 → 드롭
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.client = boto3.client("s3", **self._client_kwargs)   # 워커에서 재생성
 
     def exists(self, key):
         try:

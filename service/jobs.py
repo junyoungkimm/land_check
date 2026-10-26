@@ -14,14 +14,13 @@ from . import cache, pipeline
 
 class JobManager:
     def __init__(self, base_dir, key, store, max_workers=None, executor=None):
-        self.base_dir = base_dir
         self.jobs_dir = os.path.join(base_dir, "jobs")   # 잡별 로컬 작업/스테이징
         os.makedirs(self.jobs_dir, exist_ok=True)
         self.store = store                               # 소스·결과 캐시 소유
         self.key = key
         self.pool = (executor if executor is not None
                      else ProcessPoolExecutor(max_workers=max_workers or os.cpu_count()))
-        self.jobs = {}       # job_id -> {status, future, error, result, rkey}
+        self.jobs = {}       # job_id -> {status, future, error, rkey, counts}
 
     def _result_key(self, rkey):
         return f"results/{rkey}.zip"
@@ -34,20 +33,20 @@ class JobManager:
         rkey = cache.result_key(bbox, options)
         if self.store.exists(self._result_key(rkey)):     # 결과 캐시 히트 → 즉시 done
             self.jobs[job_id] = {"status": "done", "future": None, "error": None,
-                                 "result": None, "rkey": rkey,
+                                 "rkey": rkey,
                                  "counts": self._read_counts(rkey)}
             return job_id
         work_dir = os.path.join(self.jobs_dir, job_id)
         fut = self.pool.submit(pipeline.run_job, bbox, options, self.key,
                                work_dir, self.store)
         self.jobs[job_id] = {"status": "running", "future": fut, "error": None,
-                             "result": None, "rkey": rkey, "counts": None}
+                             "rkey": rkey, "counts": None}
         return job_id
 
     def _read_counts(self, rkey):
         try:
             return json.loads(self.store.get_bytes(self._counts_key(rkey)))
-        except Exception:
+        except (FileNotFoundError, ValueError):
             return None                            # 구 캐시(사이드카 없음) → 가드 생략
 
     def _refresh(self, job_id):
@@ -57,8 +56,7 @@ class JobManager:
             return
         try:
             zip_path, counts = fut.result()
-            with open(zip_path, "rb") as f:
-                self.store.put_bytes(self._result_key(j["rkey"]), f.read())
+            self.store.put_file(self._result_key(j["rkey"]), zip_path)
             self.store.put_bytes(self._counts_key(j["rkey"]), json.dumps(counts).encode())
             j.update(status="done", counts=counts, future=None)
         except Exception as e:                     # fail-fast: 예외 → failed
@@ -78,7 +76,8 @@ class JobManager:
         if not j or j["status"] != "done":
             return None
         local = os.path.join(self.jobs_dir, f"{job_id}_result.zip")
-        self.store.get_to_file(self._result_key(j["rkey"]), local)
+        if not os.path.exists(local):
+            self.store.get_to_file(self._result_key(j["rkey"]), local)
         return local
 
     def shutdown(self):
