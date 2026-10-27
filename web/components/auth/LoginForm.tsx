@@ -13,6 +13,7 @@ export function LoginForm() {
   const router = useRouter();
 
   // stub: 실제 인증 대신 mock 세션 세팅 후 계정으로. S5에서 이 한 줄만 실제 인증으로 교체.
+  // (입력값·소셜 provider는 의도적으로 mock에 전달 안 함 — S5 실제 인증 때 배선.)
   const finish = () => {
     signInMock();
     router.push("/account");
@@ -34,11 +35,11 @@ export function LoginForm() {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="email">이메일</Label>
-        <Input id="email" type="email" placeholder="you@example.com" />
+        <Input id="email" type="email" placeholder="you@example.com" required autoComplete="email" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password">비밀번호</Label>
-        <Input id="password" type="password" />
+        <Input id="password" type="password" required autoComplete="current-password" />
       </div>
       <Button type="submit" className="bg-accent text-white hover:bg-accent/90">
         로그인

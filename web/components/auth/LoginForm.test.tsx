@@ -27,8 +27,17 @@ test("소셜·이메일/비번·회원가입 링크·신뢰문구 렌더", () =>
 
 test("로그인 제출 → mock 로그인 후 /account 이동", async () => {
   wrap(<LoginForm />);
+  // required 필드라 채워야 네이티브 검증 통과 후 submit
+  await userEvent.type(screen.getByLabelText("이메일"), "a@b.com");
+  await userEvent.type(screen.getByLabelText("비밀번호"), "pw123456");
   await userEvent.click(screen.getByRole("button", { name: "로그인" }));
   expect(push).toHaveBeenCalledWith("/account");
+});
+
+test("빈 폼 제출은 required에 막혀 이동 안 함", async () => {
+  wrap(<LoginForm />);
+  await userEvent.click(screen.getByRole("button", { name: "로그인" }));
+  expect(push).not.toHaveBeenCalled();
 });
 
 test("소셜 버튼 클릭도 로그인 처리 → /account", async () => {

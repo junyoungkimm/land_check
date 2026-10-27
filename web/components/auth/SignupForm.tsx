@@ -13,6 +13,7 @@ export function SignupForm() {
   const router = useRouter();
 
   // stub: mock 세션. S5에서 실제 회원가입으로 교체.
+  // (입력값·소셜 provider는 의도적으로 mock에 전달 안 함 — S5 실제 가입 때 배선.)
   const finish = () => {
     signInMock();
     router.push("/account");
@@ -34,15 +35,15 @@ export function SignupForm() {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="name">이름</Label>
-        <Input id="name" type="text" placeholder="홍길동" />
+        <Input id="name" type="text" placeholder="홍길동" required autoComplete="name" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="email">이메일</Label>
-        <Input id="email" type="email" placeholder="you@example.com" />
+        <Input id="email" type="email" placeholder="you@example.com" required autoComplete="email" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password">비밀번호</Label>
-        <Input id="password" type="password" />
+        <Input id="password" type="password" required autoComplete="new-password" />
       </div>
       <Button type="submit" className="bg-accent text-white hover:bg-accent/90">
         가입하기
