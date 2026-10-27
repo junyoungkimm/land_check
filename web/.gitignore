@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 두더지 로더 에셋 추출 디버그 미리보기 (커밋 금지) — web/.gitignore 기준 상대경로
+scripts/_mole_preview.png

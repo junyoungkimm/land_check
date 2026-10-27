@@ -22,13 +22,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
-    default: "land_check — 한국 지형을 3D·CAD 모델로",
-    template: "%s · land_check",
+    default: "dothe — 한국 지형을 3D·CAD 모델로",
+    template: "%s · dothe",
   },
   description:
     "지도에서 영역을 그리면 국가 공인 데이터로 지형·건물·도로·인도를 3D(OBJ·FBX·SketchUp)와 CAD(DXF)로 변환합니다.",
   openGraph: {
-    title: "land_check — 한국 지형을 3D·CAD 모델로",
+    title: "dothe — 한국 지형을 3D·CAD 모델로",
     description:
       "지도에서 영역을 그리면 국가 공인 데이터로 지형·건물·도로를 3D/CAD로 변환합니다.",
     type: "website",
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "land_check — 한국 지형을 3D·CAD 모델로",
+    title: "dothe — 한국 지형을 3D·CAD 모델로",
     description: "국가 공인 데이터로 지형·건물·도로를 3D/CAD로 변환합니다.",
     images: ["/og.png"],
   },
