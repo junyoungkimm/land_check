@@ -43,3 +43,7 @@ export const GRID_PRESETS: { value: number; label: string }[] = [
   { value: 200, label: "표준 (200)" },
   { value: 400, label: "고해상 (400)" },
 ];
+
+// 로그인/계정 UI 휴면 스위치. 기본 false = 무료 데모는 로그인 없는 상태 유지(전환율).
+// S5 상용 전환 때 true로 켜고 web/lib/auth.tsx의 mock을 실제 인증으로 교체.
+export const AUTH_UI_ENABLED = false;
