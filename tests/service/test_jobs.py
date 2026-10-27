@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from service import jobs, sources
+from service.blobstore import FilesystemBlobStore
 from tests.conftest import (write_flat_dem, write_synthetic_dem,
                             BBOX, SYN_BUILDINGS, SYN_LANDCOVER)
 
@@ -17,6 +18,7 @@ def mgr(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "_fetch_layers", fake)
     # ThreadPoolExecutor 주입: 같은 프로세스 → monkeypatch 적용(spawn ProcessPool은 안 됨).
     m = jobs.JobManager(base_dir=str(tmp_path), key="KEY",
+                        store=FilesystemBlobStore(str(tmp_path / "store")),
                         executor=ThreadPoolExecutor(max_workers=2))
     yield m
     m.shutdown()
@@ -30,6 +32,7 @@ def empty_mgr(tmp_path, monkeypatch):
         return {"buildings": [], "cadastre": [], "landcover": [], "roads": []}
     monkeypatch.setattr(sources, "_fetch_layers", fake)
     m = jobs.JobManager(base_dir=str(tmp_path), key="KEY",
+                        store=FilesystemBlobStore(str(tmp_path / "store")),
                         executor=ThreadPoolExecutor(max_workers=2))
     yield m
     m.shutdown()
@@ -99,6 +102,7 @@ def flat_mgr(tmp_path, monkeypatch):
                 "landcover": SYN_LANDCOVER, "roads": []}
     monkeypatch.setattr(sources, "_fetch_layers", fake)
     m = jobs.JobManager(base_dir=str(tmp_path), key="KEY",
+                        store=FilesystemBlobStore(str(tmp_path / "store")),
                         executor=ThreadPoolExecutor(max_workers=2))
     yield m
     m.shutdown()

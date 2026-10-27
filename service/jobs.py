@@ -6,7 +6,6 @@ executor 주입: 기본=ProcessPoolExecutor(프로덕션 참 병렬). 테스트�
 """
 import json
 import os
-import shutil
 import uuid
 from concurrent.futures import ProcessPoolExecutor
 
@@ -14,46 +13,40 @@ from . import cache, pipeline
 
 
 class JobManager:
-    def __init__(self, base_dir, key, max_workers=None, executor=None):
-        self.base_dir = base_dir
-        self.jobs_dir = os.path.join(base_dir, "jobs")
-        self.cache_dir = os.path.join(base_dir, "cache")
-        self.results_dir = os.path.join(base_dir, "results")   # 결과키→zip
-        for d in (self.jobs_dir, self.cache_dir, self.results_dir):
-            os.makedirs(d, exist_ok=True)
+    def __init__(self, base_dir, key, store, max_workers=None, executor=None):
+        self.jobs_dir = os.path.join(base_dir, "jobs")   # 잡별 로컬 작업/스테이징
+        os.makedirs(self.jobs_dir, exist_ok=True)
+        self.store = store                               # 소스·결과 캐시 소유
         self.key = key
         self.pool = (executor if executor is not None
                      else ProcessPoolExecutor(max_workers=max_workers or os.cpu_count()))
-        self.jobs = {}       # job_id -> {status, future, error, result, rkey}
+        self.jobs = {}       # job_id -> {status, future, error, rkey, counts}
 
-    def _result_cache_path(self, rkey):
-        return os.path.join(self.results_dir, f"{rkey}.zip")
+    def _result_key(self, rkey):
+        return f"results/{rkey}.zip"
 
-    def _counts_cache_path(self, rkey):
-        return os.path.join(self.results_dir, f"{rkey}.json")   # zip 사이드카
+    def _counts_key(self, rkey):
+        return f"results/{rkey}.json"                    # zip 사이드카
 
     def submit(self, bbox, options):
         job_id = uuid.uuid4().hex
         rkey = cache.result_key(bbox, options)
-        cached = self._result_cache_path(rkey)
-        if os.path.exists(cached):                 # 결과 캐시 히트 → 즉시 done
+        if self.store.exists(self._result_key(rkey)):     # 결과 캐시 히트 → 즉시 done
             self.jobs[job_id] = {"status": "done", "future": None, "error": None,
-                                 "result": cached, "rkey": rkey,
+                                 "rkey": rkey,
                                  "counts": self._read_counts(rkey)}
             return job_id
         work_dir = os.path.join(self.jobs_dir, job_id)
         fut = self.pool.submit(pipeline.run_job, bbox, options, self.key,
-                               work_dir, self.cache_dir)
+                               work_dir, self.store)
         self.jobs[job_id] = {"status": "running", "future": fut, "error": None,
-                             "result": None, "rkey": rkey, "counts": None}
+                             "rkey": rkey, "counts": None}
         return job_id
 
     def _read_counts(self, rkey):
-        p = self._counts_cache_path(rkey)
         try:
-            with open(p) as f:
-                return json.load(f)
-        except (OSError, ValueError):
+            return json.loads(self.store.get_bytes(self._counts_key(rkey)))
+        except (FileNotFoundError, ValueError):
             return None                            # 구 캐시(사이드카 없음) → 가드 생략
 
     def _refresh(self, job_id):
@@ -63,16 +56,9 @@ class JobManager:
             return
         try:
             zip_path, counts = fut.result()
-            cached = self._result_cache_path(j["rkey"])
-            tmp = cached + ".tmp"                   # 원자적 커밋: cached 존재 ⇒ 완전
-            shutil.copyfile(zip_path, tmp)
-            os.replace(tmp, cached)
-            cpath = self._counts_cache_path(j["rkey"])   # counts 사이드카도 원자적으로
-            ctmp = cpath + ".tmp"
-            with open(ctmp, "w") as f:
-                json.dump(counts, f)
-            os.replace(ctmp, cpath)
-            j.update(status="done", result=cached, counts=counts, future=None)
+            self.store.put_file(self._result_key(j["rkey"]), zip_path)
+            self.store.put_bytes(self._counts_key(j["rkey"]), json.dumps(counts).encode())
+            j.update(status="done", counts=counts, future=None)
         except Exception as e:                     # fail-fast: 예외 → failed
             j.update(status="failed", error=f"{type(e).__name__}: {e}", future=None)
 
@@ -87,7 +73,12 @@ class JobManager:
     def result_path(self, job_id):
         self._refresh(job_id)
         j = self.jobs.get(job_id)
-        return j["result"] if j else None
+        if not j or j["status"] != "done":
+            return None
+        local = os.path.join(self.jobs_dir, f"{job_id}_result.zip")
+        if not os.path.exists(local):
+            self.store.get_to_file(self._result_key(j["rkey"]), local)
+        return local
 
     def shutdown(self):
         self.pool.shutdown(wait=False, cancel_futures=True)

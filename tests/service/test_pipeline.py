@@ -4,6 +4,7 @@ import zipfile
 import pytest
 
 from service import pipeline, sources
+from service.blobstore import FilesystemBlobStore
 from terrain_engine.errors import BBoxOutsideDemError
 from tests.conftest import write_synthetic_dem, BBOX, SYN_BUILDINGS, SYN_LANDCOVER
 
@@ -29,11 +30,13 @@ def test_run_job_produces_zip_with_requested_formats(tmp_path, monkeypatch):
     _inject_synthetic(monkeypatch, tmp_path)
     out, _ = pipeline.run_job(
         bbox=list(BBOX), options={"formats": ["obj", "mesh_dxf"], "grid": 60},
-        key="KEY", work_dir=str(tmp_path / "job"), cache_dir=str(tmp_path / "cache"))
+        key="KEY", work_dir=str(tmp_path / "job"),
+        store=FilesystemBlobStore(str(tmp_path / "store")))
     assert os.path.exists(out) and out.endswith(".zip")
     names = zipfile.ZipFile(out).namelist()
     assert any(n.endswith("terrain.obj") for n in names)
     assert any(n.endswith("terrain_mesh.dxf") for n in names)
+    assert not any(n == "dem.tif" for n in names)       # DEM 스테이징물 제외
 
 
 def test_run_job_deterministic(tmp_path, monkeypatch):
@@ -47,9 +50,9 @@ def test_run_job_deterministic(tmp_path, monkeypatch):
         return hashlib.sha256(z.read(name)).hexdigest()
 
     a, _ = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-                            str(tmp_path / "a"), str(tmp_path / "ca"))
+                            str(tmp_path / "a"), FilesystemBlobStore(str(tmp_path / "sa")))
     b, _ = pipeline.run_job(list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-                            str(tmp_path / "b"), str(tmp_path / "cb"))
+                            str(tmp_path / "b"), FilesystemBlobStore(str(tmp_path / "sb")))
     assert obj_hash(a) == obj_hash(b)
 
 
@@ -58,7 +61,7 @@ def test_run_job_returns_counts_with_content(tmp_path, monkeypatch):
     _inject_synthetic(monkeypatch, tmp_path)
     zip_path, counts = pipeline.run_job(
         list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-        str(tmp_path / "j"), str(tmp_path / "c"))
+        str(tmp_path / "j"), FilesystemBlobStore(str(tmp_path / "s")))
     assert zip_path.endswith(".zip") and os.path.exists(zip_path)
     assert set(counts) >= {"n_buildings", "n_pavement_polys", "n_parcels"}
     assert counts["n_buildings"] > 0           # SYN_BUILDINGS 있음
@@ -69,7 +72,7 @@ def test_run_job_returns_zero_counts_on_empty_region(tmp_path, monkeypatch):
     _inject_empty(monkeypatch)
     _, counts = pipeline.run_job(
         list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-        str(tmp_path / "j"), str(tmp_path / "c"))
+        str(tmp_path / "j"), FilesystemBlobStore(str(tmp_path / "s")))
     assert counts["n_buildings"] == 0
     assert counts["n_pavement_polys"] == 0
     assert counts["n_parcels"] == 0
@@ -80,7 +83,7 @@ def test_run_job_zip_includes_obj_material_sidecar(tmp_path, monkeypatch):
     _inject_synthetic(monkeypatch, tmp_path)
     out, _ = pipeline.run_job(
         list(BBOX), {"formats": ["obj"], "grid": 60}, "KEY",
-        str(tmp_path / "job"), str(tmp_path / "cache"))
+        str(tmp_path / "job"), FilesystemBlobStore(str(tmp_path / "store")))
     z = zipfile.ZipFile(out)
     names = z.namelist()
     assert any(n.endswith("terrain.obj") for n in names)
@@ -98,4 +101,5 @@ def test_run_job_fail_fast_outside_dem(tmp_path, monkeypatch):
     _inject_synthetic(monkeypatch, tmp_path)
     with pytest.raises(BBoxOutsideDemError):
         pipeline.run_job([120.0, 30.0, 120.01, 30.01], {"formats": ["obj"], "grid": 60},
-                         "KEY", str(tmp_path / "f"), str(tmp_path / "cf"))
+                         "KEY", str(tmp_path / "f"),
+                         FilesystemBlobStore(str(tmp_path / "sf")))

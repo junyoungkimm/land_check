@@ -19,6 +19,7 @@ import numpy as np
 from shapely.geometry import Polygon, box
 
 from service import sources
+from service.blobstore import FilesystemBlobStore
 from terrain_engine import building as building_mod
 from terrain_engine import drape as drape_mod
 from terrain_engine import project as project_mod
@@ -46,9 +47,10 @@ def main():
         print("VWORLD_KEY 필요"); return 2
     cache = "scratchpad/svc_cache"
     os.makedirs(cache, exist_ok=True)
+    store = FilesystemBlobStore(cache)
 
     print("fetch 실 VWorld+terrarium (계림동) …")
-    layers = sources.fetch_all(BBOX, key, cache)
+    layers = sources.fetch_all(BBOX, key, store, "scratchpad/clip_stage")
     buildings = layers.get("buildings") or []
     print(f"  건물 {len(buildings)}동 fetch")
 

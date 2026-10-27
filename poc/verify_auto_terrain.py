@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from service import pipeline
+from service.blobstore import FilesystemBlobStore
 
 # (이름, bbox, 기대 모드) — 도심/강변/해안=flat, 구릉/산지=draped
 REGIONS = [
@@ -32,6 +33,7 @@ def main():
     cache = "scratchpad/svc_cache"
     os.makedirs(work, exist_ok=True)
     os.makedirs(cache, exist_ok=True)
+    store = FilesystemBlobStore(cache)
     print("run_job(auto_terrain=True) 라이브 — 실 VWorld+terrarium:")
     print(f"{'지역':<18}{'건물':>6}{'tilt%':>7}{'relief':>8}  {'모드':>7} {'기대':>7} {'결과'}")
     print("-" * 62)
@@ -41,7 +43,7 @@ def main():
         try:
             _zip, c = pipeline.run_job(
                 list(bbox), {"formats": ["obj"], "grid": 200, "auto_terrain": True},
-                key, wd, cache)
+                key, wd, store)
         except Exception as e:
             print(f"{name:<18}  ERROR {type(e).__name__}: {e}")
             continue
