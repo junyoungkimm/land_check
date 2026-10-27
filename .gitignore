@@ -28,3 +28,7 @@ web/.next/
 web/.env*.local
 web/test-results/
 web/playwright-report/
+
+# 배포 비밀 (docker-compose 루트 .env — 실 VWORLD_KEY 등. 리포엔 .env.example만)
+.env
+.env.local

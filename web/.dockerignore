@@ -1,0 +1,8 @@
+# 화면 담당 빌드 컨텍스트 축소.
+.git
+node_modules
+.next
+scratchpad
+.env
+.env.*
+!.env.example

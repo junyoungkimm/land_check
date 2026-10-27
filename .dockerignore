@@ -1,0 +1,16 @@
+# 변환 담당 빌드 컨텍스트 축소 (Dockerfile은 terrain_engine·service·requirements만 COPY).
+.git
+.venv
+node_modules
+web
+scratchpad
+poc/out*
+poc/*.png
+data
+docs
+*.zip
+**/__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.*
