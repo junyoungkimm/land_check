@@ -38,6 +38,14 @@ test("localStorage에서 복원", async () => {
   await waitFor(() => expect(result.current.user?.email).toBe("x@y.com"));
 });
 
+test("signInMock은 localStorage에 쓰고, signOut은 지운다 (영속 왕복)", () => {
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  act(() => result.current.signInMock({ email: "a@b.com" }));
+  expect(JSON.parse(localStorage.getItem("dothe.mockUser")!).email).toBe("a@b.com");
+  act(() => result.current.signOut());
+  expect(localStorage.getItem("dothe.mockUser")).toBeNull();
+});
+
 test("Provider 밖 useAuth는 throw", () => {
   expect(() => renderHook(() => useAuth())).toThrow();
 });
