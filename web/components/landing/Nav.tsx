@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
+import { AuthNavSlot } from "@/components/auth/AuthNavSlot";
 
 export function Nav() {
   return (
@@ -16,9 +17,12 @@ export function Nav() {
           className="h-14 w-auto"
         />
       </Link>
-      <Link href="/convert" className={cn(buttonVariants({ size: "default" }), "px-4")}>
-        변환 시작
-      </Link>
+      <div className="flex items-center gap-3">
+        <AuthNavSlot />
+        <Link href="/convert" className={cn(buttonVariants({ size: "default" }), "px-4")}>
+          변환 시작
+        </Link>
+      </div>
     </nav>
   );
 }

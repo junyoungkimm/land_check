@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, test } from "vitest";
 import {
   ALLOWED_FORMATS,
   MAX_SPAN_DEG,
@@ -6,6 +6,7 @@ import {
   FORMAT_OPTIONS,
   GRID_PRESETS,
 } from "./constants";
+import { AUTH_UI_ENABLED } from "./constants";
 
 describe("S1 미러 상수", () => {
   it("ALLOWED_FORMATS는 S1 service/models.py와 정확히 일치", () => {
@@ -46,4 +47,8 @@ describe("S1 미러 상수", () => {
       expect(p.value).toBeLessThanOrEqual(MAX_GRID);
     }
   });
+});
+
+test("AUTH_UI_ENABLED는 기본 false (데모는 로그인 UI 숨김)", () => {
+  expect(AUTH_UI_ENABLED).toBe(false);
 });
