@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { AuthProvider } from "@/lib/auth";
 import { ConvertTool } from "./ConvertTool";
 import type { Bbox } from "@/lib/bbox";
 import type { MapController } from "@/components/convert/MapCanvas";
@@ -32,7 +33,11 @@ describe("ConvertTool 상태 머신", () => {
       .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "queued" }, 202)) // POST
       .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "done" })); // poll 1
 
-    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    render(
+      <AuthProvider>
+        <ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />
+      </AuthProvider>,
+    );
 
     // ⓞ 빈 상태
     expect(screen.getByText(/기본 영역이 제안됩니다/)).toBeInTheDocument();
@@ -56,7 +61,11 @@ describe("ConvertTool 상태 머신", () => {
       .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "queued" }, 202))
       .mockResolvedValueOnce(jsonRes({ job_id: "j1", status: "done" }));
 
-    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    render(
+      <AuthProvider>
+        <ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />
+      </AuthProvider>,
+    );
     await userEvent.click(screen.getByTestId("fake-draw"));
     await userEvent.click(screen.getByRole("button", { name: /변환하기/ }));
 
@@ -79,13 +88,15 @@ describe("ConvertTool 상태 머신", () => {
       clearSelection: () => calls.push("clear"),
     };
     render(
-      <ConvertTool
-        renderMap={(onBbox, onReady) => {
-          onReady?.(controller);
-          return <FakeMap onBboxChange={onBbox} />;
-        }}
-        pollMs={5}
-      />,
+      <AuthProvider>
+        <ConvertTool
+          renderMap={(onBbox, onReady) => {
+            onReady?.(controller);
+            return <FakeMap onBboxChange={onBbox} />;
+          }}
+          pollMs={5}
+        />
+      </AuthProvider>,
     );
     await userEvent.type(screen.getByRole("searchbox"), "역삼");
     await userEvent.click(await screen.findByText("역삼동"));
@@ -93,12 +104,20 @@ describe("ConvertTool 상태 머신", () => {
   });
 
   it("헤더에 홈(/) 복귀 링크가 있다", () => {
-    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    render(
+      <AuthProvider>
+        <ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />
+      </AuthProvider>,
+    );
     expect(screen.getByRole("link", { name: "dothe 홈" })).toHaveAttribute("href", "/");
   });
 
   it("빈 상태 안내 힌트는 영역이 없을 때만 표시", async () => {
-    render(<ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />);
+    render(
+      <AuthProvider>
+        <ConvertTool renderMap={(onBbox) => <FakeMap onBboxChange={onBbox} />} pollMs={5} />
+      </AuthProvider>,
+    );
     expect(screen.getByText(/두 지점을 클릭해 영역을 지정/)).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("fake-draw")); // bbox 세팅 → 힌트 사라짐
     expect(screen.queryByText(/두 지점을 클릭해 영역을 지정/)).toBeNull();
@@ -112,13 +131,15 @@ describe("ConvertTool 상태 머신", () => {
       clearSelection: () => calls.push("clear"),
     };
     render(
-      <ConvertTool
-        renderMap={(onBbox, onReady) => {
-          onReady?.(controller);
-          return <FakeMap onBboxChange={onBbox} />;
-        }}
-        pollMs={5}
-      />,
+      <AuthProvider>
+        <ConvertTool
+          renderMap={(onBbox, onReady) => {
+            onReady?.(controller);
+            return <FakeMap onBboxChange={onBbox} />;
+          }}
+          pollMs={5}
+        />
+      </AuthProvider>,
     );
     await userEvent.click(screen.getByTestId("fake-draw")); // bbox 세팅 → 지우기 버튼 노출
     await userEvent.click(screen.getByRole("button", { name: /영역 지우기/ }));
