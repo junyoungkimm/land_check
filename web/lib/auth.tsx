@@ -24,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage 하이드레이션(외부 시스템→상태 동기화)은 이 패턴이 정석
       if (raw) setUser(JSON.parse(raw) as User);
     } catch {
       // 손상된 값 무시
