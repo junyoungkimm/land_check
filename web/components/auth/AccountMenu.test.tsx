@@ -30,3 +30,11 @@ test("로그인 시 이니셜 트리거 → 메뉴 열기 → 로그아웃이 us
   // user=null → Harness가 AccountMenu 언마운트
   await waitFor(() => expect(screen.queryByLabelText("계정 메뉴")).not.toBeInTheDocument());
 });
+
+test("메뉴 항목 '내 변환'은 /account 앵커로 렌더 (base-ui render prop 회귀 가드)", async () => {
+  render(<AuthProvider><Harness /></AuthProvider>);
+  await userEvent.click(screen.getByText("mock-in"));
+  await userEvent.click(screen.getByLabelText("계정 메뉴"));
+  const item = await screen.findByRole("menuitem", { name: "내 변환" });
+  expect(item).toHaveAttribute("href", "/account");
+});

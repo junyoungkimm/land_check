@@ -45,6 +45,7 @@ export function AccountView({ user, jobs }: { user: User; jobs: Job[] }) {
                 className="flex items-center justify-between rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink"
               >
                 <span>{j.region} · {j.formats}</span>
+                {/* TODO(S5): 실제 다운로드 연결 시 button/a(download)로 — 지금은 더미 표식 */}
                 <span className="rounded-full bg-paper px-3 py-1 text-xs text-ink/60">다운로드</span>
               </li>
             ))}
