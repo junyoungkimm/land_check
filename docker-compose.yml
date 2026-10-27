@@ -1,0 +1,29 @@
+# S4 Plan C — 데모 프로파일(FilesystemBlobStore + 인메모리 잡, S3·Postgres 없음).
+# 실값(VWORLD_KEY)은 gitignore된 루트 .env에. 리포엔 .env.example만.
+services:
+  converter:
+    build: .
+    # 배포 타깃=국내 x86_64 VM. amd64 고정 = rasterio/GIS manylinux wheel 사용(arm64는
+    # wheel 부재 → GDAL 소스빌드 실패). Apple Silicon 로컬에선 Docker Desktop이 에뮬레이션.
+    platform: linux/amd64
+    environment:
+      VWORLD_KEY: ${VWORLD_KEY:?set VWORLD_KEY in .env}
+      SERVICE_DIR: /data
+      # S3_* 미설정 → FilesystemBlobStore(/data)
+    volumes:
+      - converter-cache:/data
+    # 포트 미공개(web만 외부 노출). 디버깅 시 "8000:8000" 임시 추가.
+
+  web:
+    build: ./web
+    ports:
+      - "3000:3000"
+    environment:
+      S1_BASE_URL: http://converter:8000       # 내부망 서비스명(키/백엔드 은닉)
+      VWORLD_KEY: ${VWORLD_KEY:?set VWORLD_KEY in .env}  # /api/geocode 프록시
+      # NEXT_PUBLIC_MAP_* 미설정 → 지도 OSM 폴백(데모)
+    depends_on:
+      - converter
+
+volumes:
+  converter-cache:
