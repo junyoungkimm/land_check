@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, test } from "vitest";
 import {
   ALLOWED_FORMATS,
   MAX_SPAN_DEG,
