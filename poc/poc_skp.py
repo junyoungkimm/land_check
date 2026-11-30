@@ -1,6 +1,5 @@
 """skp 내보내기 PoC — 채색 obj Scene(poc/out_city)을 .skp로 변환·측정·재검증.
 
-스펙 docs/superpowers/specs/2026-09-02-skp-export-design.md §5 PoC.
 입력: poc/verify_city.py가 생성한 poc/out_city/terrain.obj (채색 Scene+MTL).
 
 퇴화 면 방어: openskp는 엄격한 평면성 검증(span×1e-6)을 하는데, 면적≈0

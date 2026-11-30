@@ -1,0 +1,18 @@
+# 로컬 $0 공개 데모용 override — Cloudflare 퀵 터널(계정·도메인·카드 불필요).
+# web:3000을 공개 HTTPS URL(https://<random>.trycloudflare.com)로 노출.
+#
+# 사용:
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml logs cloudflared | grep trycloudflare.com
+#   → 출력된 https URL을 데모 대상에게 공유
+#
+# 주의: ⚠️ 퀵 터널 URL은 재시작마다 바뀜(상시 URL은 무료 CF 계정+도메인으로 named tunnel).
+#       ⚠️ 트래픽이 Cloudflare 해외 인프라를 경유 → 비상업·한정 데모용(엄격한 국외반출 준수 아님).
+#       데모 중엔 이 머신이 켜져 있어야 함.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://web:3000
+    depends_on:
+      - web
+    restart: unless-stopped

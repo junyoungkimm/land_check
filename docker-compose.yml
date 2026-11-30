@@ -6,6 +6,7 @@ services:
     # 배포 타깃=국내 x86_64 VM. amd64 고정 = rasterio/GIS manylinux wheel 사용(arm64는
     # wheel 부재 → GDAL 소스빌드 실패). Apple Silicon 로컬에선 Docker Desktop이 에뮬레이션.
     platform: linux/amd64
+    restart: unless-stopped   # VM 재부팅·크래시 시 자동 복구
     environment:
       VWORLD_KEY: ${VWORLD_KEY:?set VWORLD_KEY in .env}
       SERVICE_DIR: /data
@@ -16,6 +17,7 @@ services:
 
   web:
     build: ./web
+    restart: unless-stopped   # VM 재부팅·크래시 시 자동 복구
     ports:
       - "3000:3000"
     environment:

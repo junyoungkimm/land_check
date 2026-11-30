@@ -1,0 +1,29 @@
+Copyright (c) 2026 김준영 (Junyoung Kim)
+
+All rights reserved. — Non-commercial, view-only.
+
+This repository is published publicly ONLY as a personal portfolio, for
+viewing and evaluation. It is NOT open-source software and NOT free to use.
+
+You MAY:
+  - read and review the source code to evaluate the author's work.
+
+You MAY NOT, without the prior written permission of the copyright holder:
+  - use this software, or any part of it, for any COMMERCIAL purpose;
+  - run it as — or incorporate it into — any product or service;
+  - copy, modify, distribute, sublicense, or sell it or any derivative work;
+  - use it to operate the same or a similar data-conversion service.
+
+Do not build a commercial product on top of this code. This project is not
+offered for commercial use. If you want to use it commercially, you must
+contact the copyright holder and obtain a separate written license first.
+
+Data retrieved at runtime from third-party national / public sources
+(e.g. VWorld, Terrarium, national DEM) is governed by each provider's own
+terms of use and is NOT licensed to you by this notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE
+USE OF THIS SOFTWARE.

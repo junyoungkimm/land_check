@@ -1,5 +1,4 @@
-"""coplanar 삼각형 → n-gon 면 병합 (선 정리). export.py skp/obj가 소비.
-알고리즘 검증: docs/superpowers/specs/2026-10-{07,14}-face-cleanup-*.md"""
+"""coplanar 삼각형 → n-gon 면 병합 (선 정리). export.py skp/obj가 소비."""
 import numpy as np
 from shapely.geometry import Polygon
 from shapely.ops import unary_union

@@ -16,11 +16,18 @@ data/*
 # git worktrees
 .worktrees/
 
-# 비주얼 컴패니언 (브레인스토밍 목업)
+# 로컬 보조 작업 디렉터리
 .superpowers/
 
 # macOS
 .DS_Store
+
+# 루트 node_modules (vite/vitest 캐시 찌꺼기 — 실 의존성 아님)
+/node_modules/
+
+# next dev 가 자동 생성하는 에이전트 지시 파일 (커밋 안 함)
+web/AGENTS.md
+web/CLAUDE.md
 
 # 웹 프론트 (web/ — Next.js)
 web/node_modules/
@@ -32,3 +39,8 @@ web/playwright-report/
 # 배포 비밀 (docker-compose 루트 .env — 실 VWORLD_KEY 등. 리포엔 .env.example만)
 .env
 .env.local
+
+# 내부 작업 문서 (로컬 전용 — GitHub 미공개, 날것 메모·플레이스홀더 포함)
+/프로젝트_정리.md
+/NGII_질의서_초안.md
+/docs/TODO.md
